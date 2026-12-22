@@ -1,0 +1,83 @@
+name: RetroMac
+options:
+  bundleIdPrefix: dev.retromac
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  RetroMacCore:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Sources/RetroMacCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.core
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+
+  RetroMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/RetroMacApp
+    dependencies:
+      - target: RetroMacCore
+        embed: true
+    info:
+      path: Config/Info.plist
+    entitlements:
+      path: Config/RetroMac.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: RetroMac
+        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.app
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+
+  RetroMacCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/RetroMacCoreTests
+    dependencies:
+      - target: RetroMacCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.core.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  RetroMac:
+    build:
+      targets:
+        RetroMac: all
+        RetroMacCore: all
+        RetroMacCoreTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - RetroMacCoreTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

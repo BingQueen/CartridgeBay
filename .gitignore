@@ -1,0 +1,27 @@
+# Swift / Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+build/
+dmg_stage/
+
+# Generated Xcode project & workspace (regenerate with `xcodegen generate`)
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+
+# Packaging artifacts
+*.dmg
+*.zip
+*.ipa
+*.dSYM.zip
+
+# macOS / OS metadata
+.DS_Store
+Thumbs.db
+
+# Local secrets & environment
+.env
+.env.*
+*.p12
+*.mobileprovision

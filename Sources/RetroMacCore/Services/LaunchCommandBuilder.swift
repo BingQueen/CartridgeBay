@@ -1,0 +1,414 @@
+import Foundation
+
+/// Fully resolved external emulator invocation ready for `Foundation.Process`.
+public struct LaunchCommand: Sendable, Equatable {
+    public let executableURL: URL
+    public let arguments: [String]
+    public let workingDirectoryURL: URL?
+    public let emulatorLabel: String
+
+    public init(
+        executableURL: URL,
+        arguments: [String],
+        workingDirectoryURL: URL? = nil,
+        emulatorLabel: String
+    ) {
+        self.executableURL = executableURL
+        self.arguments = arguments
+        self.workingDirectoryURL = workingDirectoryURL
+        self.emulatorLabel = emulatorLabel
+    }
+}
+
+public enum LaunchCommandError: Error, LocalizedError, Equatable {
+    case noCommandConfigured(system: String)
+    case emptyCommand
+    case emulatorNotFound(placeholder: String, searchedPaths: [String])
+    case coreNotFound(placeholder: String, coreName: String, searchedPaths: [String])
+
+    public var errorDescription: String? {
+        switch self {
+        case .noCommandConfigured(let system):
+            return "No emulator launch command is configured for system '\(system)'."
+        case .emptyCommand:
+            return "The selected emulator command template is empty."
+        case .emulatorNotFound(let placeholder, let searchedPaths):
+            let hint = searchedPaths.isEmpty ? "No candidate paths in es_find_rules.xml." : "Searched: \(searchedPaths.joined(separator: ", "))"
+            return "Could not find emulator for \(placeholder). \(hint)"
+        case .coreNotFound(let placeholder, let coreName, let searchedPaths):
+            let hint = searchedPaths.isEmpty ? "No core paths in es_find_rules.xml." : "Searched: \(searchedPaths.joined(separator: ", "))"
+            return "Could not find core '\(coreName)' for \(placeholder). \(hint)"
+        }
+    }
+}
+
+/// Resolves ES-DE command templates (`%EMULATOR_*%`, `%CORE_*%`, `%ROM%`, etc.) into executable invocations.
+public struct LaunchCommandBuilder {
+    public typealias PathCheck = (String) -> Bool
+
+    public let homeDirectory: URL
+    public let searchPaths: [String]
+    public let fileExists: PathCheck
+    public let isDirectory: PathCheck
+
+    private static let controlDirectives: Set<String> = [
+        "%RUNINBACKGROUND%",
+        "%ENABLESHORTCUTS%",
+        "%HIDEWINDOW%",
+        "%INJECT%"
+    ]
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        searchPaths: [String]? = nil,
+        fileExists: @escaping PathCheck = { FileManager.default.fileExists(atPath: $0) },
+        isDirectory: @escaping PathCheck = { path in
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+        }
+    ) {
+        self.homeDirectory = homeDirectory
+        if let searchPaths {
+            self.searchPaths = searchPaths
+        } else {
+            let envPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
+            var paths = envPath.split(separator: ":").map(String.init)
+            for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] where !paths.contains(extra) {
+                paths.append(extra)
+            }
+            self.searchPaths = paths
+        }
+        self.fileExists = fileExists
+        self.isDirectory = isDirectory
+    }
+
+    public func build(
+        for game: GameEntry,
+        system: GameSystem,
+        findRules: FindRuleSet,
+        paths: ESDEPaths,
+        commandOverride: EmulatorCommand? = nil
+    ) throws -> LaunchCommand {
+        guard let command = commandOverride ?? system.defaultCommand(preferredLabel: game.altEmulator) else {
+            throw LaunchCommandError.noCommandConfigured(system: system.fullName)
+        }
+
+        let rawTokens = tokenize(command.template)
+        guard !rawTokens.isEmpty else {
+            throw LaunchCommandError.emptyCommand
+        }
+
+        var workingDirToken: String?
+        var resolvedTokens: [String] = []
+        var firstExecutableURL: URL?
+
+        let romPath = game.romURL.path
+        let romDir = game.romURL.deletingLastPathComponent().path
+        let romFilename = game.romURL.lastPathComponent
+        let baseName = game.romURL.deletingPathExtension().lastPathComponent
+        let fileInDir = game.relativePath
+
+        for token in rawTokens {
+            if Self.controlDirectives.contains(token.uppercased()) {
+                continue
+            }
+            if token.uppercased().hasPrefix("%STARTDIR%=") {
+                workingDirToken = String(token.dropFirst("%STARTDIR%=".count))
+                continue
+            }
+
+            let expanded = try expandToken(
+                token,
+                findRules: findRules,
+                romPath: romPath,
+                romDir: romDir,
+                romFilename: romFilename,
+                baseName: baseName,
+                fileInDir: fileInDir,
+                romsRoot: paths.romsDirectory.path,
+                esdeRoot: paths.esdeDataDirectory.path,
+                resolvedExecutable: &firstExecutableURL
+            )
+
+            if !expanded.isEmpty {
+                resolvedTokens.append(expanded)
+            }
+        }
+
+        guard let rawExecutable = resolvedTokens.first else {
+            throw LaunchCommandError.emptyCommand
+        }
+
+        let executableURL: URL
+        if let firstExecutableURL {
+            executableURL = firstExecutableURL
+        } else {
+            executableURL = resolveExecutable(from: ESDEPaths.expandTilde(in: rawExecutable, homeDirectory: homeDirectory))
+        }
+
+        let arguments = Array(resolvedTokens.dropFirst())
+        let workingDirectoryURL = workingDirToken.map { rawDir in
+            let emuDir = executableURL.deletingLastPathComponent().path
+            let replaced = rawDir
+                .replacingOccurrences(of: "%EMUDIR%", with: emuDir)
+                .replacingOccurrences(of: "%ROMDIR%", with: romDir)
+                .replacingOccurrences(of: "%ROMPATH%", with: paths.romsDirectory.path)
+                .replacingOccurrences(of: "%ESPATH%", with: paths.esdeDataDirectory.path)
+            return ESDEPaths.expandTilde(in: replaced, homeDirectory: homeDirectory)
+        }
+
+        return LaunchCommand(
+            executableURL: executableURL,
+            arguments: arguments,
+            workingDirectoryURL: workingDirectoryURL,
+            emulatorLabel: command.label
+        )
+    }
+
+    /// Checks whether an emulator command's executable can be located on disk.
+    public func isEmulatorAvailable(for command: EmulatorCommand, findRules: FindRuleSet) -> Bool {
+        let tokens = tokenize(command.template)
+        for token in tokens {
+            let upper = token.uppercased()
+            if Self.controlDirectives.contains(upper) || upper.hasPrefix("%STARTDIR%=") {
+                continue
+            }
+            if let placeholderName = extractPlaceholderName(in: token, prefix: "%EMULATOR_") {
+                return (try? resolveEmulator(name: placeholderName, findRules: findRules)) != nil
+            }
+            let expanded = ESDEPaths.expandTilde(in: token, homeDirectory: homeDirectory)
+            return fileExists(resolveExecutable(from: expanded).path)
+        }
+        return false
+    }
+
+    /// Splits a command string into tokens respecting single quotes, double quotes, and backslash escapes.
+    public func tokenize(_ input: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var quote: Character?
+        var isEscaping = false
+        var hasContent = false
+
+        for ch in input {
+            if isEscaping {
+                current.append(ch)
+                isEscaping = false
+                hasContent = true
+                continue
+            }
+
+            if ch == "\\" && quote != "'" {
+                isEscaping = true
+                hasContent = true
+                continue
+            }
+
+            if let activeQuote = quote {
+                if ch == activeQuote {
+                    quote = nil
+                } else {
+                    current.append(ch)
+                    hasContent = true
+                }
+                continue
+            }
+
+            if ch == "\"" || ch == "'" {
+                quote = ch
+                hasContent = true
+                continue
+            }
+
+            if ch.isWhitespace {
+                if hasContent {
+                    tokens.append(current)
+                    current = ""
+                    hasContent = false
+                }
+                continue
+            }
+
+            current.append(ch)
+            hasContent = true
+        }
+
+        if isEscaping {
+            current.append("\\")
+        }
+        if hasContent {
+            tokens.append(current)
+        }
+        return tokens
+    }
+
+    private func expandToken(
+        _ token: String,
+        findRules: FindRuleSet,
+        romPath: String,
+        romDir: String,
+        romFilename: String,
+        baseName: String,
+        fileInDir: String,
+        romsRoot: String,
+        esdeRoot: String,
+        resolvedExecutable: inout URL?
+    ) throws -> String {
+        var value = token
+
+        if let emuName = extractPlaceholderName(in: value, prefix: "%EMULATOR_") {
+            let executable = try resolveEmulator(name: emuName, findRules: findRules)
+            let placeholder = "%EMULATOR_\(emuName)%"
+            if value == placeholder && resolvedExecutable == nil {
+                resolvedExecutable = executable
+            }
+            value = value.replacingOccurrences(of: placeholder, with: executable.path)
+        }
+
+        if let coreName = extractPlaceholderName(in: value, prefix: "%CORE_") {
+            let placeholder = "%CORE_\(coreName)%"
+            let resolvedCore = try resolveCoreToken(value, placeholder: placeholder, coreSetName: coreName, findRules: findRules)
+            value = resolvedCore
+        }
+
+        let replacements: [(String, String)] = [
+            ("%ROMRAW%", romPath),
+            ("%ROM%", romPath),
+            ("%BASENAME%", baseName),
+            ("%ROMFILENAME%", romFilename),
+            ("%ROMDIR%", romDir),
+            ("%FILEINDIR%", fileInDir),
+            ("%ROMPATH%", romsRoot),
+            ("%ESPATH%", esdeRoot)
+        ]
+        for (placeholder, replacement) in replacements {
+            value = value.replacingOccurrences(of: placeholder, with: replacement)
+        }
+
+        return value
+    }
+
+    private func extractPlaceholderName(in token: String, prefix: String) -> String? {
+        guard let startRange = token.range(of: prefix) else {
+            return nil
+        }
+        let remainder = token[startRange.upperBound...]
+        guard let endIndex = remainder.firstIndex(of: "%") else {
+            return nil
+        }
+        let name = String(remainder[..<endIndex])
+        return name.isEmpty ? nil : name
+    }
+
+    private func resolveEmulator(name: String, findRules: FindRuleSet) throws -> URL {
+        let placeholder = "%EMULATOR_\(name)%"
+        let groups = findRules.emulatorRules(named: name)
+        var searched: [String] = []
+
+        for group in groups {
+            switch group.type {
+            case .staticpath:
+                for entry in group.entries {
+                    let candidateURL = ESDEPaths.expandTilde(in: entry, homeDirectory: homeDirectory)
+                    searched.append(candidateURL.path)
+                    if fileExists(candidateURL.path) {
+                        return resolveExecutable(from: candidateURL)
+                    }
+                }
+            case .systempath:
+                for entry in group.entries {
+                    if entry.hasPrefix("/") || entry.hasPrefix("~/") {
+                        let candidateURL = ESDEPaths.expandTilde(in: entry, homeDirectory: homeDirectory)
+                        searched.append(candidateURL.path)
+                        if fileExists(candidateURL.path) {
+                            return resolveExecutable(from: candidateURL)
+                        }
+                        continue
+                    }
+                    for dir in searchPaths {
+                        let candidate = URL(fileURLWithPath: dir).appendingPathComponent(entry)
+                        searched.append(candidate.path)
+                        if fileExists(candidate.path) && !isDirectory(candidate.path) {
+                            return candidate
+                        }
+                    }
+                }
+            case .corepath, .other:
+                continue
+            }
+        }
+
+        throw LaunchCommandError.emulatorNotFound(placeholder: placeholder, searchedPaths: searched)
+    }
+
+    private func resolveCoreToken(
+        _ token: String,
+        placeholder: String,
+        coreSetName: String,
+        findRules: FindRuleSet
+    ) throws -> String {
+        let groups = findRules.coreRules(named: coreSetName)
+        var candidateDirs: [URL] = []
+        for group in groups where group.type == .corepath {
+            for entry in group.entries {
+                candidateDirs.append(ESDEPaths.expandTilde(in: entry, homeDirectory: homeDirectory))
+            }
+        }
+
+        // Extract suffix after placeholder, e.g. "/snes9x_libretro.dylib"
+        guard let range = token.range(of: placeholder) else {
+            return token
+        }
+        let prefix = String(token[..<range.lowerBound])
+        let suffix = String(token[range.upperBound...])
+        let trimmedRelative = suffix.hasPrefix("/") ? String(suffix.dropFirst()) : suffix
+
+        var searched: [String] = []
+        if !trimmedRelative.isEmpty {
+            for dir in candidateDirs {
+                let fullURL = dir.appendingPathComponent(trimmedRelative)
+                searched.append(fullURL.path)
+                if fileExists(fullURL.path) {
+                    return prefix + fullURL.path
+                }
+            }
+            throw LaunchCommandError.coreNotFound(
+                placeholder: placeholder,
+                coreName: trimmedRelative,
+                searchedPaths: searched
+            )
+        } else {
+            for dir in candidateDirs {
+                searched.append(dir.path)
+                if fileExists(dir.path) {
+                    return prefix + dir.path
+                }
+            }
+            throw LaunchCommandError.coreNotFound(
+                placeholder: placeholder,
+                coreName: coreSetName,
+                searchedPaths: searched
+            )
+        }
+    }
+
+    /// Resolves a macOS `.app` bundle directory to its internal executable binary when available.
+    public func resolveExecutable(from url: URL) -> URL {
+        if url.pathExtension.lowercased() == "app" && isDirectory(url.path) {
+            if let bundleExecutable = Bundle(url: url)?.executableURL,
+               fileExists(bundleExecutable.path) {
+                return bundleExecutable
+            }
+            let appBaseName = url.deletingPathExtension().lastPathComponent
+            let fallbackBinary = url
+                .appendingPathComponent("Contents", isDirectory: true)
+                .appendingPathComponent("MacOS", isDirectory: true)
+                .appendingPathComponent(appBaseName, isDirectory: false)
+            if fileExists(fallbackBinary.path) {
+                return fallbackBinary
+            }
+            return fallbackBinary
+        }
+        return url
+    }
+}

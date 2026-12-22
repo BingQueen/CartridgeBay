@@ -1,0 +1,68 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build, Test & Package DMG
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run SwiftPM build & unit tests
+        run: swift test --parallel
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build RetroMac.app (Release, unsigned)
+        run: |
+          xcodebuild \
+            -project RetroMac.xcodeproj \
+            -scheme RetroMac \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package RetroMac.dmg
+        run: |
+          rm -rf dmg_stage RetroMac.dmg
+          mkdir -p dmg_stage
+          cp -R build/Build/Products/Release/RetroMac.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create \
+            -volname "RetroMac" \
+            -srcfolder dmg_stage \
+            -ov \
+            -format UDZO \
+            RetroMac.dmg
+          rm -rf dmg_stage
+
+      - name: Upload RetroMac.dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetroMac-macOS-DMG
+          path: RetroMac.dmg
+          if-no-files-found: error

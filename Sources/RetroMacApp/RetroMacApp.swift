@@ -1,0 +1,46 @@
+import SwiftUI
+
+@main
+struct RetroMacApp: App {
+    @State private var viewModel = LibraryViewModel()
+
+    var body: some Scene {
+        WindowGroup("RetroMac") {
+            ContentView(viewModel: viewModel)
+                .frame(minWidth: 940, minHeight: 620)
+        }
+        .defaultSize(width: 1220, height: 780)
+        .commands {
+            CommandMenu("媒体库") {
+                Button("重新扫描媒体库") {
+                    Task {
+                        await viewModel.loadLibrary()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+
+                Button("演示模式预览") {
+                    viewModel.loadDemoLibrary()
+                }
+
+                Divider()
+
+                Button("进入大屏模式 (ES-DE)") {
+                    viewModel.launchBigPicture()
+                }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
+            }
+
+            CommandGroup(after: .sidebar) {
+                Button(viewModel.isInspectorPresented ? "隐藏详情栏" : "显示详情栏") {
+                    viewModel.isInspectorPresented.toggle()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+            }
+        }
+
+        Settings {
+            SettingsView(viewModel: viewModel)
+        }
+    }
+}

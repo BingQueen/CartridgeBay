@@ -51,7 +51,7 @@ final class EmulatorConfigSyncTests: XCTestCase {
         XCTAssertTrue(patched.contains("upscale_multiplier = 3"))
     }
 
-    func testSyncServiceBacksUpWritesAndRestoresAllFiveEmulators() throws {
+    func testSyncServiceBacksUpWritesAndRestoresAllSevenEmulators() throws {
         let fm = FileManager.default
         let fakeHome = fm.temporaryDirectory
             .appendingPathComponent("retromac-sync-\(UUID().uuidString)", isDirectory: true)
@@ -74,11 +74,11 @@ final class EmulatorConfigSyncTests: XCTestCase {
         )
 
         let plans = service.buildPlans(profile: profile)
-        XCTAssertEqual(plans.count, 6) // RetroArch, Dolphin (x2), PCSX2, DuckStation, PPSSPP
+        XCTAssertEqual(plans.count, 8) // RetroArch, Dolphin (x2), PCSX2, DuckStation, PPSSPP, Azahar, Flycast
 
         let outcome = service.apply(profile: profile)
         XCTAssertTrue(outcome.failures.isEmpty)
-        XCTAssertEqual(outcome.updatedFiles.count, 6)
+        XCTAssertEqual(outcome.updatedFiles.count, 8)
         XCTAssertEqual(outcome.backedUpFiles.count, 1) // Only RetroArch existed beforehand
 
         let retroAfter = try String(contentsOf: retroCfgURL, encoding: .utf8)
@@ -96,6 +96,19 @@ final class EmulatorConfigSyncTests: XCTestCase {
         let ppssppText = try String(contentsOf: ppssppURL, encoding: .utf8)
         XCTAssertTrue(ppssppText.contains("FullScreen = True"))
         XCTAssertTrue(ppssppText.contains("InternalResolution = 4"))
+
+        let azaharURL = fakeHome.appendingPathComponent("Library/Application Support/Azahar/config/qt-config.ini")
+        let azaharText = try String(contentsOf: azaharURL, encoding: .utf8)
+        XCTAssertTrue(azaharText.contains("resolution_factor = 4"))
+        XCTAssertTrue(azaharText.contains("fullscreen\\default = false"))
+        XCTAssertTrue(azaharText.contains("use_vsync_new = true"))
+
+        let flycastURL = fakeHome.appendingPathComponent("Library/Application Support/Flycast/emu.cfg")
+        let flycastText = try String(contentsOf: flycastURL, encoding: .utf8)
+        XCTAssertTrue(flycastText.contains("fullscreen = yes"))
+        XCTAssertTrue(flycastText.contains("rend.Resolution = 1920"))
+        XCTAssertTrue(flycastText.contains("rend.WideScreen = no"))
+        XCTAssertTrue(flycastText.contains("rend.UseVsync = yes"))
 
         // Restore backup restores original retroarch.cfg verbatim
         let restoredCount = service.restoreBackups(for: ["retroarch"])

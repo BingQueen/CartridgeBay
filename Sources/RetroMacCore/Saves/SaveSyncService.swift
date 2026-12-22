@@ -75,6 +75,41 @@ public enum EmulatorSaveCatalog {
             categoryTitle: "PSP 存档目录",
             relativePathFromHome: ".config/ppsspp/PSP/SAVEDATA",
             cloudSubpath: "PPSSPP/SAVEDATA"
+        ),
+        EmulatorSaveLocation(
+            id: "rpcs3-savedata",
+            emulatorName: "RPCS3",
+            categoryTitle: "PS3 游戏存档",
+            relativePathFromHome: "Library/Application Support/rpcs3/dev_hdd0/home/00000001/savedata",
+            cloudSubpath: "RPCS3/savedata"
+        ),
+        EmulatorSaveLocation(
+            id: "cemu-saves",
+            emulatorName: "Cemu",
+            categoryTitle: "Wii U 游戏存档",
+            relativePathFromHome: "Library/Application Support/Cemu/mlc01/usr/save",
+            cloudSubpath: "Cemu/save"
+        ),
+        EmulatorSaveLocation(
+            id: "azahar-sdmc",
+            emulatorName: "Azahar",
+            categoryTitle: "3DS 虚拟 SD 卡与存档",
+            relativePathFromHome: "Library/Application Support/Azahar/sdmc",
+            cloudSubpath: "Azahar/sdmc"
+        ),
+        EmulatorSaveLocation(
+            id: "flycast-data",
+            emulatorName: "Flycast",
+            categoryTitle: "Dreamcast 记忆卡 (VMU)",
+            relativePathFromHome: "Library/Application Support/Flycast/data",
+            cloudSubpath: "Flycast/data"
+        ),
+        EmulatorSaveLocation(
+            id: "vita3k-savedata",
+            emulatorName: "Vita3K",
+            categoryTitle: "PS Vita 存档数据",
+            relativePathFromHome: "Library/Application Support/Vita3K/Vita3K/ux0/user/00/savedata",
+            cloudSubpath: "Vita3K/savedata"
         )
     ]
 }

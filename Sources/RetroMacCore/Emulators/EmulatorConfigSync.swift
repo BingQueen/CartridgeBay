@@ -135,9 +135,11 @@ public struct ConfigSyncOutcome: Sendable, Equatable {
     }
 }
 
-/// Safely previews, backs up, patches, and restores configuration files across 5 major macOS emulators.
+/// Safely previews, backs up, patches, and restores configuration files across 7 major macOS emulators.
 public struct EmulatorConfigSyncService: Sendable {
-    public static let supportedEmulatorIDs = ["retroarch", "dolphin", "pcsx2", "duckstation", "ppsspp"]
+    public static let supportedEmulatorIDs = [
+        "retroarch", "dolphin", "pcsx2", "duckstation", "ppsspp", "azahar", "flycast"
+    ]
 
     private let homeDirectory: URL
     private let fileManager: FileManager
@@ -248,171 +250,235 @@ public struct EmulatorConfigSyncService: Sendable {
         var specs: [TargetSpec] = []
 
         if selected.contains("retroarch") {
-            let url = homeDirectory.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
-            let aspectIndex: String
-            switch profile.aspectRatio {
-            case .auto: aspectIndex = "22" // Core provided
-            case .classic4x3: aspectIndex = "0"
-            case .widescreen16x9: aspectIndex = "1"
-            }
-            var updates: [(key: String, value: String)] = [
-                ("video_fullscreen", profile.launchFullscreen ? "true" : "false"),
-                ("video_scale_integer", profile.integerScaling ? "true" : "false"),
-                ("video_vsync", profile.vsyncEnabled ? "true" : "false"),
-                ("aspect_ratio_index", aspectIndex),
-                ("input_autodetect_enable", profile.controllerAutoConfig ? "true" : "false")
-            ]
-            if profile.controllerAutoConfig {
-                updates.append(("input_joypad_driver", "sdl2"))
-            }
-            specs.append(
-                TargetSpec(
-                    emulatorID: "retroarch",
-                    emulatorName: "RetroArch",
-                    fileURL: url,
-                    payload: .retroArch(updates),
-                    summaryItems: [
-                        "video_fullscreen = \(profile.launchFullscreen)",
-                        "video_scale_integer = \(profile.integerScaling)",
-                        "video_vsync = \(profile.vsyncEnabled)",
-                        "aspect_ratio_index = \(aspectIndex)",
-                        "input_autodetect_enable = \(profile.controllerAutoConfig)"
-                    ]
-                )
-            )
+            specs.append(retroArchSpec(profile: profile))
         }
-
         if selected.contains("dolphin") {
-            let dolphinINI = homeDirectory.appendingPathComponent("Library/Application Support/Dolphin/Config/Dolphin.ini")
-            let dolphinUpdates: [INIConfigPatcher.SectionUpdate] = [
-                .init(section: "Display", key: "Fullscreen", value: profile.launchFullscreen ? "True" : "False")
-            ]
-            specs.append(
-                TargetSpec(
-                    emulatorID: "dolphin",
-                    emulatorName: "Dolphin",
-                    fileURL: dolphinINI,
-                    payload: .ini(dolphinUpdates),
-                    summaryItems: ["[Display] Fullscreen = \(profile.launchFullscreen ? "True" : "False")"]
-                )
-            )
-
-            let gfxINI = homeDirectory.appendingPathComponent("Library/Application Support/Dolphin/Config/GFX.ini")
-            let dolphinAspect: String
-            switch profile.aspectRatio {
-            case .auto: dolphinAspect = "0"
-            case .classic4x3: dolphinAspect = "2"
-            case .widescreen16x9: dolphinAspect = "1"
-            }
-            let gfxUpdates: [INIConfigPatcher.SectionUpdate] = [
-                .init(section: "Settings", key: "AspectRatio", value: dolphinAspect),
-                .init(section: "Settings", key: "InternalResolution", value: String(profile.internalResolutionScale.rawValue)),
-                .init(section: "Hardware", key: "VSync", value: profile.vsyncEnabled ? "True" : "False")
-            ]
-            specs.append(
-                TargetSpec(
-                    emulatorID: "dolphin",
-                    emulatorName: "Dolphin",
-                    fileURL: gfxINI,
-                    payload: .ini(gfxUpdates),
-                    summaryItems: [
-                        "[Settings] AspectRatio = \(dolphinAspect)",
-                        "[Settings] InternalResolution = \(profile.internalResolutionScale.rawValue)x",
-                        "[Hardware] VSync = \(profile.vsyncEnabled ? "True" : "False")"
-                    ]
-                )
-            )
+            specs.append(contentsOf: dolphinSpecs(profile: profile))
         }
-
         if selected.contains("pcsx2") {
-            let pcsx2INI = homeDirectory.appendingPathComponent("Library/Application Support/PCSX2/inis/PCSX2.ini")
-            let pcsx2Aspect: String
-            switch profile.aspectRatio {
-            case .auto: pcsx2Aspect = "Auto 4:3/3:2"
-            case .classic4x3: pcsx2Aspect = "4:3"
-            case .widescreen16x9: pcsx2Aspect = "16:9"
-            }
-            let updates: [INIConfigPatcher.SectionUpdate] = [
-                .init(section: "UI", key: "StartFullscreen", value: profile.launchFullscreen ? "true" : "false"),
-                .init(section: "EmuCore/GS", key: "AspectRatio", value: pcsx2Aspect),
-                .init(section: "EmuCore/GS", key: "upscale_multiplier", value: String(profile.internalResolutionScale.rawValue)),
-                .init(section: "EmuCore/GS", key: "VsyncEnable", value: profile.vsyncEnabled ? "1" : "0"),
-                .init(section: "InputSources", key: "SDL", value: profile.controllerAutoConfig ? "true" : "false")
-            ]
-            specs.append(
-                TargetSpec(
-                    emulatorID: "pcsx2",
-                    emulatorName: "PCSX2",
-                    fileURL: pcsx2INI,
-                    payload: .ini(updates),
-                    summaryItems: [
-                        "[UI] StartFullscreen = \(profile.launchFullscreen)",
-                        "[EmuCore/GS] AspectRatio = \(pcsx2Aspect)",
-                        "[EmuCore/GS] upscale_multiplier = \(profile.internalResolutionScale.rawValue)x",
-                        "[EmuCore/GS] VsyncEnable = \(profile.vsyncEnabled ? "1" : "0")",
-                        "[InputSources] SDL = \(profile.controllerAutoConfig)"
-                    ]
-                )
-            )
+            specs.append(pcsx2Spec(profile: profile))
         }
-
         if selected.contains("duckstation") {
-            let duckINI = homeDirectory.appendingPathComponent("Library/Application Support/DuckStation/settings.ini")
-            let duckAspect: String
-            switch profile.aspectRatio {
-            case .auto: duckAspect = "Auto (Game Native)"
-            case .classic4x3: duckAspect = "4:3"
-            case .widescreen16x9: duckAspect = "16:9"
-            }
-            let updates: [INIConfigPatcher.SectionUpdate] = [
-                .init(section: "Main", key: "StartFullscreen", value: profile.launchFullscreen ? "true" : "false"),
-                .init(section: "Display", key: "AspectRatio", value: duckAspect),
-                .init(section: "Display", key: "IntegerScaling", value: profile.integerScaling ? "true" : "false"),
-                .init(section: "Display", key: "VSync", value: profile.vsyncEnabled ? "true" : "false"),
-                .init(section: "GPU", key: "ResolutionScale", value: String(profile.internalResolutionScale.rawValue)),
-                .init(section: "InputSources", key: "SDL", value: profile.controllerAutoConfig ? "true" : "false")
-            ]
-            specs.append(
-                TargetSpec(
-                    emulatorID: "duckstation",
-                    emulatorName: "DuckStation",
-                    fileURL: duckINI,
-                    payload: .ini(updates),
-                    summaryItems: [
-                        "[Main] StartFullscreen = \(profile.launchFullscreen)",
-                        "[Display] AspectRatio = \(duckAspect)",
-                        "[Display] IntegerScaling = \(profile.integerScaling)",
-                        "[GPU] ResolutionScale = \(profile.internalResolutionScale.rawValue)x",
-                        "[InputSources] SDL = \(profile.controllerAutoConfig)"
-                    ]
-                )
-            )
+            specs.append(duckStationSpec(profile: profile))
         }
-
         if selected.contains("ppsspp") {
-            let ppssppINI = homeDirectory.appendingPathComponent(".config/ppsspp/PSP/SYSTEM/ppsspp.ini")
-            let updates: [INIConfigPatcher.SectionUpdate] = [
-                .init(section: "Graphics", key: "FullScreen", value: profile.launchFullscreen ? "True" : "False"),
-                .init(section: "Graphics", key: "InternalResolution", value: String(profile.internalResolutionScale.rawValue)),
-                .init(section: "Graphics", key: "VSync", value: profile.vsyncEnabled ? "True" : "False"),
-                .init(section: "Graphics", key: "DisplayStretch", value: profile.aspectRatio == .widescreen16x9 ? "True" : "False")
-            ]
-            specs.append(
-                TargetSpec(
-                    emulatorID: "ppsspp",
-                    emulatorName: "PPSSPP",
-                    fileURL: ppssppINI,
-                    payload: .ini(updates),
-                    summaryItems: [
-                        "[Graphics] FullScreen = \(profile.launchFullscreen ? "True" : "False")",
-                        "[Graphics] InternalResolution = \(profile.internalResolutionScale.rawValue)x",
-                        "[Graphics] VSync = \(profile.vsyncEnabled ? "True" : "False")",
-                        "[Graphics] DisplayStretch = \(profile.aspectRatio == .widescreen16x9 ? "True" : "False")"
-                    ]
-                )
-            )
+            specs.append(ppssppSpec(profile: profile))
+        }
+        if selected.contains("azahar") {
+            specs.append(azaharSpec(profile: profile))
+        }
+        if selected.contains("flycast") {
+            specs.append(flycastSpec(profile: profile))
         }
 
         return specs
+    }
+
+    private func retroArchSpec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let url = homeDirectory.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
+        let aspectIndex: String
+        switch profile.aspectRatio {
+        case .auto: aspectIndex = "22" // Core provided
+        case .classic4x3: aspectIndex = "0"
+        case .widescreen16x9: aspectIndex = "1"
+        }
+        var updates: [(key: String, value: String)] = [
+            ("video_fullscreen", profile.launchFullscreen ? "true" : "false"),
+            ("video_scale_integer", profile.integerScaling ? "true" : "false"),
+            ("video_vsync", profile.vsyncEnabled ? "true" : "false"),
+            ("aspect_ratio_index", aspectIndex),
+            ("input_autodetect_enable", profile.controllerAutoConfig ? "true" : "false")
+        ]
+        if profile.controllerAutoConfig {
+            updates.append(("input_joypad_driver", "sdl2"))
+        }
+        return TargetSpec(
+            emulatorID: "retroarch",
+            emulatorName: "RetroArch",
+            fileURL: url,
+            payload: .retroArch(updates),
+            summaryItems: [
+                "video_fullscreen = \(profile.launchFullscreen)",
+                "video_scale_integer = \(profile.integerScaling)",
+                "video_vsync = \(profile.vsyncEnabled)",
+                "aspect_ratio_index = \(aspectIndex)",
+                "input_autodetect_enable = \(profile.controllerAutoConfig)"
+            ]
+        )
+    }
+
+    private func dolphinSpecs(profile: EmulatorPresetProfile) -> [TargetSpec] {
+        let dolphinINI = homeDirectory.appendingPathComponent("Library/Application Support/Dolphin/Config/Dolphin.ini")
+        let dolphinUpdates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "Display", key: "Fullscreen", value: profile.launchFullscreen ? "True" : "False")
+        ]
+        let mainSpec = TargetSpec(
+            emulatorID: "dolphin",
+            emulatorName: "Dolphin",
+            fileURL: dolphinINI,
+            payload: .ini(dolphinUpdates),
+            summaryItems: ["[Display] Fullscreen = \(profile.launchFullscreen ? "True" : "False")"]
+        )
+
+        let gfxINI = homeDirectory.appendingPathComponent("Library/Application Support/Dolphin/Config/GFX.ini")
+        let dolphinAspect: String
+        switch profile.aspectRatio {
+        case .auto: dolphinAspect = "0"
+        case .classic4x3: dolphinAspect = "2"
+        case .widescreen16x9: dolphinAspect = "1"
+        }
+        let gfxUpdates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "Settings", key: "AspectRatio", value: dolphinAspect),
+            .init(section: "Settings", key: "InternalResolution", value: String(profile.internalResolutionScale.rawValue)),
+            .init(section: "Hardware", key: "VSync", value: profile.vsyncEnabled ? "True" : "False")
+        ]
+        let gfxSpec = TargetSpec(
+            emulatorID: "dolphin",
+            emulatorName: "Dolphin",
+            fileURL: gfxINI,
+            payload: .ini(gfxUpdates),
+            summaryItems: [
+                "[Settings] AspectRatio = \(dolphinAspect)",
+                "[Settings] InternalResolution = \(profile.internalResolutionScale.rawValue)x",
+                "[Hardware] VSync = \(profile.vsyncEnabled ? "True" : "False")"
+            ]
+        )
+
+        return [mainSpec, gfxSpec]
+    }
+
+    private func pcsx2Spec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let pcsx2INI = homeDirectory.appendingPathComponent("Library/Application Support/PCSX2/inis/PCSX2.ini")
+        let pcsx2Aspect: String
+        switch profile.aspectRatio {
+        case .auto: pcsx2Aspect = "Auto 4:3/3:2"
+        case .classic4x3: pcsx2Aspect = "4:3"
+        case .widescreen16x9: pcsx2Aspect = "16:9"
+        }
+        let updates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "UI", key: "StartFullscreen", value: profile.launchFullscreen ? "true" : "false"),
+            .init(section: "EmuCore/GS", key: "AspectRatio", value: pcsx2Aspect),
+            .init(section: "EmuCore/GS", key: "upscale_multiplier", value: String(profile.internalResolutionScale.rawValue)),
+            .init(section: "EmuCore/GS", key: "VsyncEnable", value: profile.vsyncEnabled ? "1" : "0"),
+            .init(section: "InputSources", key: "SDL", value: profile.controllerAutoConfig ? "true" : "false")
+        ]
+        return TargetSpec(
+            emulatorID: "pcsx2",
+            emulatorName: "PCSX2",
+            fileURL: pcsx2INI,
+            payload: .ini(updates),
+            summaryItems: [
+                "[UI] StartFullscreen = \(profile.launchFullscreen)",
+                "[EmuCore/GS] AspectRatio = \(pcsx2Aspect)",
+                "[EmuCore/GS] upscale_multiplier = \(profile.internalResolutionScale.rawValue)x",
+                "[EmuCore/GS] VsyncEnable = \(profile.vsyncEnabled ? "1" : "0")",
+                "[InputSources] SDL = \(profile.controllerAutoConfig)"
+            ]
+        )
+    }
+
+    private func duckStationSpec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let duckINI = homeDirectory.appendingPathComponent("Library/Application Support/DuckStation/settings.ini")
+        let duckAspect: String
+        switch profile.aspectRatio {
+        case .auto: duckAspect = "Auto (Game Native)"
+        case .classic4x3: duckAspect = "4:3"
+        case .widescreen16x9: duckAspect = "16:9"
+        }
+        let updates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "Main", key: "StartFullscreen", value: profile.launchFullscreen ? "true" : "false"),
+            .init(section: "Display", key: "AspectRatio", value: duckAspect),
+            .init(section: "Display", key: "IntegerScaling", value: profile.integerScaling ? "true" : "false"),
+            .init(section: "Display", key: "VSync", value: profile.vsyncEnabled ? "true" : "false"),
+            .init(section: "GPU", key: "ResolutionScale", value: String(profile.internalResolutionScale.rawValue)),
+            .init(section: "InputSources", key: "SDL", value: profile.controllerAutoConfig ? "true" : "false")
+        ]
+        return TargetSpec(
+            emulatorID: "duckstation",
+            emulatorName: "DuckStation",
+            fileURL: duckINI,
+            payload: .ini(updates),
+            summaryItems: [
+                "[Main] StartFullscreen = \(profile.launchFullscreen)",
+                "[Display] AspectRatio = \(duckAspect)",
+                "[Display] IntegerScaling = \(profile.integerScaling)",
+                "[GPU] ResolutionScale = \(profile.internalResolutionScale.rawValue)x",
+                "[InputSources] SDL = \(profile.controllerAutoConfig)"
+            ]
+        )
+    }
+
+    private func ppssppSpec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let ppssppINI = homeDirectory.appendingPathComponent(".config/ppsspp/PSP/SYSTEM/ppsspp.ini")
+        let updates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "Graphics", key: "FullScreen", value: profile.launchFullscreen ? "True" : "False"),
+            .init(section: "Graphics", key: "InternalResolution", value: String(profile.internalResolutionScale.rawValue)),
+            .init(section: "Graphics", key: "VSync", value: profile.vsyncEnabled ? "True" : "False"),
+            .init(section: "Graphics", key: "DisplayStretch", value: profile.aspectRatio == .widescreen16x9 ? "True" : "False")
+        ]
+        return TargetSpec(
+            emulatorID: "ppsspp",
+            emulatorName: "PPSSPP",
+            fileURL: ppssppINI,
+            payload: .ini(updates),
+            summaryItems: [
+                "[Graphics] FullScreen = \(profile.launchFullscreen ? "True" : "False")",
+                "[Graphics] InternalResolution = \(profile.internalResolutionScale.rawValue)x",
+                "[Graphics] VSync = \(profile.vsyncEnabled ? "True" : "False")",
+                "[Graphics] DisplayStretch = \(profile.aspectRatio == .widescreen16x9 ? "True" : "False")"
+            ]
+        )
+    }
+
+    private func azaharSpec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let azaharINI = homeDirectory.appendingPathComponent("Library/Application Support/Azahar/config/qt-config.ini")
+        let fullscreenValue = profile.launchFullscreen ? "true" : "false"
+        let vsyncValue = profile.vsyncEnabled ? "true" : "false"
+        let scaleValue = String(profile.internalResolutionScale.rawValue)
+        let updates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "UI", key: "fullscreen", value: fullscreenValue),
+            .init(section: "UI", key: "fullscreen\\default", value: "false"),
+            .init(section: "Renderer", key: "resolution_factor", value: scaleValue),
+            .init(section: "Renderer", key: "resolution_factor\\default", value: "false"),
+            .init(section: "Renderer", key: "use_vsync_new", value: vsyncValue),
+            .init(section: "Renderer", key: "use_vsync_new\\default", value: "false")
+        ]
+        return TargetSpec(
+            emulatorID: "azahar",
+            emulatorName: "Azahar",
+            fileURL: azaharINI,
+            payload: .ini(updates),
+            summaryItems: [
+                "[UI] fullscreen = \(fullscreenValue)",
+                "[Renderer] resolution_factor = \(scaleValue)x",
+                "[Renderer] use_vsync_new = \(vsyncValue)"
+            ]
+        )
+    }
+
+    private func flycastSpec(profile: EmulatorPresetProfile) -> TargetSpec {
+        let flycastCFG = homeDirectory.appendingPathComponent("Library/Application Support/Flycast/emu.cfg")
+        let fullscreenValue = profile.launchFullscreen ? "yes" : "no"
+        let resolutionHeight = String(profile.internalResolutionScale.rawValue * 480)
+        let widescreenValue = profile.aspectRatio == .widescreen16x9 ? "yes" : "no"
+        let vsyncValue = profile.vsyncEnabled ? "yes" : "no"
+        let updates: [INIConfigPatcher.SectionUpdate] = [
+            .init(section: "window", key: "fullscreen", value: fullscreenValue),
+            .init(section: "config", key: "rend.Resolution", value: resolutionHeight),
+            .init(section: "config", key: "rend.WideScreen", value: widescreenValue),
+            .init(section: "config", key: "rend.UseVsync", value: vsyncValue)
+        ]
+        return TargetSpec(
+            emulatorID: "flycast",
+            emulatorName: "Flycast",
+            fileURL: flycastCFG,
+            payload: .ini(updates),
+            summaryItems: [
+                "[window] fullscreen = \(fullscreenValue)",
+                "[config] rend.Resolution = \(resolutionHeight)",
+                "[config] rend.WideScreen = \(widescreenValue)",
+                "[config] rend.UseVsync = \(vsyncValue)"
+            ]
+        )
     }
 }

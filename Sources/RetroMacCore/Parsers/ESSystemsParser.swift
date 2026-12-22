@@ -136,23 +136,45 @@ public enum ESSystemsParser {
         return [
             make("nes", "Nintendo Entertainment System", [".nes", ".unf", ".unif", ".zip", ".7z"], [
                 ("RetroArch Mesen", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mesen_libretro.dylib %ROM%"),
-                ("RetroArch FCEUmm", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/fceumm_libretro.dylib %ROM%")
+                ("RetroArch FCEUmm", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/fceumm_libretro.dylib %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
             ]),
             make("snes", "Super Nintendo", [".sfc", ".smc", ".bs", ".zip", ".7z"], [
                 ("RetroArch Snes9x", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/snes9x_libretro.dylib %ROM%"),
-                ("Snes9x (Standalone)", "%EMULATOR_SNES9X% %ROM%")
+                ("Snes9x (Standalone)", "%EMULATOR_SNES9X% %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
+            ]),
+            make("gb", "Game Boy", [".gb", ".zip", ".7z"], [
+                ("mGBA (Standalone)", "%EMULATOR_MGBA% -f %ROM%"),
+                ("RetroArch Gambatte", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/gambatte_libretro.dylib %ROM%")
+            ]),
+            make("gbc", "Game Boy Color", [".gbc", ".zip", ".7z"], [
+                ("mGBA (Standalone)", "%EMULATOR_MGBA% -f %ROM%"),
+                ("RetroArch Gambatte", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/gambatte_libretro.dylib %ROM%")
             ]),
             make("gba", "Game Boy Advance", [".gba", ".agb", ".zip", ".7z"], [
-                ("RetroArch mGBA", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mgba_libretro.dylib %ROM%")
+                ("RetroArch mGBA", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mgba_libretro.dylib %ROM%"),
+                ("mGBA (Standalone)", "%EMULATOR_MGBA% -f %ROM%")
+            ]),
+            make("nds", "Nintendo DS", [".nds", ".dsi", ".zip", ".7z"], [
+                ("melonDS (Standalone)", "%EMULATOR_MELONDS% %ROM%"),
+                ("RetroArch melonDS DS", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/melondsds_libretro.dylib %ROM%")
+            ]),
+            make("3ds", "Nintendo 3DS", [".3ds", ".3dsx", ".cci", ".cxi", ".app", ".zcci"], [
+                ("Azahar (Standalone)", "%EMULATOR_AZAHAR% %ROM%")
             ]),
             make("n64", "Nintendo 64", [".n64", ".z64", ".v64", ".zip", ".7z"], [
-                ("RetroArch Mupen64Plus-Next", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mupen64plus_next_libretro.dylib %ROM%")
+                ("RetroArch Mupen64Plus-Next", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mupen64plus_next_libretro.dylib %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
             ]),
             make("gc", "Nintendo GameCube", [".ciso", ".gcm", ".gcz", ".iso", ".rvz", ".m3u", ".wia"], [
                 ("Dolphin (Standalone)", "%EMULATOR_DOLPHIN% -b -e %ROM%")
             ]),
             make("wii", "Nintendo Wii", [".ciso", ".gcm", ".gcz", ".iso", ".rvz", ".wbfs", ".m3u", ".wia"], [
                 ("Dolphin (Standalone)", "%EMULATOR_DOLPHIN% -b -e %ROM%")
+            ]),
+            make("wiiu", "Nintendo Wii U", [".wua", ".wud", ".wux", ".rpx"], [
+                ("Cemu (Standalone)", "%EMULATOR_CEMU% -f -g %ROM%")
             ]),
             make("psx", "Sony PlayStation", [".bin", ".cue", ".chd", ".pbp", ".iso", ".m3u"], [
                 ("DuckStation (Standalone)", "%EMULATOR_DUCKSTATION% -batch -fullscreen -- %ROM%"),
@@ -161,15 +183,26 @@ public enum ESSystemsParser {
             make("ps2", "Sony PlayStation 2", [".bin", ".chd", ".cso", ".gz", ".iso", ".m3u"], [
                 ("PCSX2 (Standalone)", "%EMULATOR_PCSX2% -batch -fullscreen -- %ROM%")
             ]),
+            make("ps3", "Sony PlayStation 3", [".ps3", ".ps3dir", ".desktop", ".m3u"], [
+                ("RPCS3 (Standalone)", "%EMULATOR_RPCS3% --no-gui %ROM%")
+            ]),
             make("psp", "Sony PlayStation Portable", [".cso", ".chd", ".iso", ".pbp", ".elf"], [
                 ("PPSSPP (Standalone)", "%EMULATOR_PPSSPP% --fullscreen %ROM%"),
                 ("RetroArch PPSSPP", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/ppsspp_libretro.dylib %ROM%")
             ]),
+            make("psvita", "Sony PlayStation Vita", [".psvita", ".vpk", ".zip"], [
+                ("Vita3K (Standalone)", "%EMULATOR_VITA3K% --fullscreen -r %ROM%")
+            ]),
             make("megadrive", "Sega Mega Drive / Genesis", [".md", ".gen", ".smd", ".bin", ".zip", ".7z"], [
-                ("RetroArch Genesis Plus GX", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/genesis_plus_gx_libretro.dylib %ROM%")
+                ("RetroArch Genesis Plus GX", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/genesis_plus_gx_libretro.dylib %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
             ]),
             make("dreamcast", "Sega Dreamcast", [".cdi", ".chd", ".cue", ".gdi", ".m3u"], [
-                ("RetroArch Flycast", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/flycast_libretro.dylib %ROM%")
+                ("RetroArch Flycast", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/flycast_libretro.dylib %ROM%"),
+                ("Flycast (Standalone)", "%EMULATOR_FLYCAST% %ROM%")
+            ]),
+            make("xbox", "Microsoft Xbox", [".iso", ".xiso"], [
+                ("xemu (Standalone)", "%EMULATOR_XEMU% -full-screen -dvd_path %ROM%")
             ]),
             make("arcade", "Arcade", [".zip", ".7z", ".chd"], [
                 ("RetroArch FinalBurn Neo", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/fbneo_libretro.dylib %ROM%")

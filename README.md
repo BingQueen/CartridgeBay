@@ -76,11 +76,11 @@ flowchart LR
   - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
   - 安全预览并无损同步全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
 - **存档集中管理与 iCloud 云同步**
-  - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP 等 7 处存档目录，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
+  - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、RPCS3、Cemu、Azahar、Flycast、Vita3K 等 **10 款模拟器 / 12 处存档目录**，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
 
 ---
 
-## 支持的模拟器矩阵
+## 支持的模拟器矩阵（15 款独立模拟器 + ES-DE）
 
 | 模拟器 / 前端 | 覆盖机种 | 版本检测 | 一键安装 / 更新 | 配置预设同步 |
 | :--- | :--- | :---: | :---: | :---: |
@@ -91,6 +91,15 @@ flowchart LR
 | **DuckStation** | PlayStation 1 | ✅ | ✅ GitHub Release | ✅ `settings.ini` |
 | **PPSSPP** | PlayStation Portable | ✅ | 官网下载 | ✅ `ppsspp.ini` |
 | **Snes9x** | Super Nintendo（独立版） | ✅ | ✅ GitHub Release | — |
+| **RPCS3** | PlayStation 3 | ✅ | ✅ GitHub Release（按架构选包） | — |
+| **Cemu** | Wii U | ✅ | ✅ GitHub Release | — |
+| **Azahar** | Nintendo 3DS | ✅ | ✅ GitHub Release | ✅ `qt-config.ini` |
+| **melonDS** | Nintendo DS / DSi | ✅ | ✅ GitHub Release | — |
+| **mGBA** | Game Boy / GBC / GBA | ✅ | ✅ GitHub Release | — |
+| **Flycast** | Dreamcast / NAOMI / Atomiswave | ✅ | ✅ GitHub Release | ✅ `emu.cfg` |
+| **xemu** | Microsoft Xbox（初代） | ✅ | ✅ GitHub Release | — |
+| **ares** | 多机种高精度（NES / SNES / N64 / MD / Saturn / PCE） | ✅ | ✅ GitHub Release | — |
+| **Vita3K** | PlayStation Vita | ✅ | ✅ GitHub Release | — |
 
 ---
 

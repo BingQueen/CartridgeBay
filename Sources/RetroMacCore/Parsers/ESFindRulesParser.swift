@@ -112,6 +112,60 @@ public enum ESFindRulesParser {
                         "/Applications/Snes9x.app",
                         "~/Applications/Snes9x.app"
                     ])
+                ],
+                "RPCS3": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/RPCS3.app",
+                        "~/Applications/RPCS3.app"
+                    ])
+                ],
+                "CEMU": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/Cemu.app",
+                        "~/Applications/Cemu.app"
+                    ])
+                ],
+                "AZAHAR": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/Azahar.app",
+                        "~/Applications/Azahar.app"
+                    ])
+                ],
+                "MELONDS": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/melonDS.app",
+                        "~/Applications/melonDS.app"
+                    ])
+                ],
+                "MGBA": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/mGBA.app",
+                        "~/Applications/mGBA.app"
+                    ])
+                ],
+                "FLYCAST": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/Flycast.app",
+                        "~/Applications/Flycast.app"
+                    ])
+                ],
+                "XEMU": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/xemu.app",
+                        "~/Applications/xemu.app"
+                    ])
+                ],
+                "ARES": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/ares.app",
+                        "~/Applications/ares.app"
+                    ])
+                ],
+                "VITA3K": [
+                    FindRuleGroup(type: .staticpath, entries: [
+                        "/Applications/Vita3K.app",
+                        "~/Applications/Vita3K.app"
+                    ])
                 ]
             ],
             cores: [

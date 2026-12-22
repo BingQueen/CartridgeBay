@@ -75,4 +75,14 @@ final class SaveSyncServiceTests: XCTestCase {
         )
         XCTAssertEqual(status.state, .missingLocal)
     }
+
+    func testSaveCatalogContainsTwelveUniqueLocations() {
+        let all = EmulatorSaveCatalog.all
+        XCTAssertEqual(all.count, 12)
+        XCTAssertEqual(Set(all.map(\.id)).count, 12)
+        for location in all {
+            XCTAssertFalse(location.relativePathFromHome.isEmpty)
+            XCTAssertFalse(location.cloudSubpath.isEmpty)
+        }
+    }
 }

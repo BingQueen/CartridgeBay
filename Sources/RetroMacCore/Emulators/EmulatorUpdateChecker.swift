@@ -241,9 +241,22 @@ public struct EmulatorUpdateChecker: Sendable {
 
     // MARK: - GitHub Releases Parsing
 
-    private struct GitHubAsset {
+    static var hostIsArm64: Bool {
+        #if arch(arm64)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    struct GitHubAsset {
         let name: String
         let downloadURL: URL
+
+        init(name: String, downloadURL: URL) {
+            self.name = name
+            self.downloadURL = downloadURL
+        }
     }
 
     private struct GitHubRelease {
@@ -252,25 +265,19 @@ public struct EmulatorUpdateChecker: Sendable {
         let assets: [GitHubAsset]
     }
 
-    private func fetchLatestGitHubRelease(owner: String, repo: String) async throws -> GitHubRelease {
-        guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases/latest") else {
-            throw ScraperError.decodingError("Invalid GitHub API URL")
-        }
+    private func makeGitHubRequest(url: URL) -> URLRequest {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+        return request
+    }
 
-        let (data, response) = try await transport.send(request)
-        guard (200...299).contains(response.statusCode) else {
-            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.github.apiFailed", "GitHub API 请求失败"))
-        }
-
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tagName = json["tag_name"] as? String,
+    private func parseGitHubRelease(from json: [String: Any]) -> GitHubRelease? {
+        guard let tagName = json["tag_name"] as? String,
               let htmlString = json["html_url"] as? String,
               let htmlURL = URL(string: htmlString) else {
-            throw ScraperError.decodingError(RetroMacL10n.tr("error.github.badJSON", "GitHub Release JSON 格式异常"))
+            return nil
         }
 
         let rawAssets = json["assets"] as? [[String: Any]] ?? []
@@ -286,17 +293,73 @@ public struct EmulatorUpdateChecker: Sendable {
         return GitHubRelease(tagName: tagName, htmlURL: htmlURL, assets: assets)
     }
 
-    private static func pickBestMacOSAsset(from assets: [GitHubAsset], keywords: [String]) -> URL? {
+    private func fetchLatestGitHubRelease(owner: String, repo: String) async throws -> GitHubRelease {
+        guard let latestURL = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases/latest") else {
+            throw ScraperError.decodingError("Invalid GitHub API URL")
+        }
+
+        let (data, response) = try await transport.send(makeGitHubRequest(url: latestURL))
+        if response.statusCode == 404 {
+            return try await fetchFallbackGitHubRelease(owner: owner, repo: repo)
+        }
+
+        guard (200...299).contains(response.statusCode) else {
+            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.github.apiFailed", "GitHub API 请求失败"))
+        }
+
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let release = parseGitHubRelease(from: json) else {
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.github.badJSON", "GitHub Release JSON 格式异常"))
+        }
+
+        return release
+    }
+
+    private func fetchFallbackGitHubRelease(owner: String, repo: String) async throws -> GitHubRelease {
+        guard let listURL = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=5") else {
+            throw ScraperError.decodingError("Invalid GitHub API URL")
+        }
+
+        let (data, response) = try await transport.send(makeGitHubRequest(url: listURL))
+        guard (200...299).contains(response.statusCode) else {
+            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.github.apiFailed", "GitHub API 请求失败"))
+        }
+
+        guard let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.github.badJSON", "GitHub Release JSON 格式异常"))
+        }
+
+        let nonDraftReleases = items.compactMap { item -> GitHubRelease? in
+            if (item["draft"] as? Bool) == true {
+                return nil
+            }
+            return parseGitHubRelease(from: item)
+        }
+
+        guard let chosen = nonDraftReleases.first(where: { !$0.assets.isEmpty }) ?? nonDraftReleases.first else {
+            throw ScraperError.httpError(404, RetroMacL10n.tr("error.github.apiFailed", "GitHub API 请求失败"))
+        }
+
+        return chosen
+    }
+
+    static func pickBestMacOSAsset(
+        from assets: [GitHubAsset],
+        keywords: [String],
+        preferArm64: Bool = hostIsArm64
+    ) -> URL? {
         let supportedExts = [".dmg", ".zip", ".tar.xz", ".tar.gz", ".tgz"]
+        let excludedTokens = [
+            "windows", "win64", "win32", "mingw", "msvc",
+            "linux", "appimage", "android", "dsym", "symbols",
+            "freebsd", "flatpak", "ios", "tvos", "ubuntu", "debian", "source"
+        ]
         let lowerKeywords = keywords.map { $0.lowercased() }
 
         var scored: [(score: Int, url: URL)] = []
         for asset in assets {
             let lower = asset.name.lowercased()
-            // Exclude symbols / debug archives / non-macOS binaries
-            if lower.contains("windows") || lower.contains("win64") || lower.contains("linux")
-                || lower.contains("appimage") || lower.contains("android") || lower.contains("dsym")
-                || lower.contains("symbols") {
+            if excludedTokens.contains(where: { lower.contains($0) }) {
                 continue
             }
 
@@ -306,14 +369,27 @@ public struct EmulatorUpdateChecker: Sendable {
             let matchesKeyword = lowerKeywords.isEmpty || lowerKeywords.contains { lower.contains($0) }
             guard matchesKeyword else { continue }
 
+            let isUniversal = lower.contains("universal")
+            let hasArm64 = lower.contains("arm64") || lower.contains("aarch64") || lower.contains("apple-silicon")
+            let hasIntel = lower.contains("x86_64") || lower.contains("x64") || lower.contains("intel")
+            let isArm64Only = hasArm64 && !isUniversal && !hasIntel
+            let isIntelOnly = hasIntel && !isUniversal && !hasArm64
+
+            if !preferArm64 && isArm64Only {
+                continue
+            }
+
             var score = 0
             if lower.hasSuffix(".dmg") { score += 50 }
             else if lower.hasSuffix(".zip") { score += 40 }
             else if lower.hasSuffix(".tar.xz") { score += 30 }
             else { score += 20 }
 
-            if lower.contains("universal") { score += 25 }
-            else if lower.contains("arm64") || lower.contains("apple") { score += 20 }
+            if isUniversal { score += 30 }
+            else if preferArm64 && isArm64Only { score += 25 }
+            else if !preferArm64 && isIntelOnly { score += 25 }
+            else if preferArm64 && isIntelOnly { score += 5 }
+
             if lower.contains("metal") { score += 10 }
             if lower.contains("macos") || lower.contains("osx") { score += 10 }
 

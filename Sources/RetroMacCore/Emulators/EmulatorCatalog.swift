@@ -118,8 +118,106 @@ public enum EmulatorCatalog {
             releaseSource: .githubRelease(owner: "snes9xgit", repo: "snes9x", assetKeywords: ["mac", "osx"]),
             homepageURL: URL(string: "https://www.snes9x.com/")!,
             supportsConfigSync: false
+        ),
+        rpcs3Descriptor(),
+        ManagedEmulatorDescriptor(
+            id: "cemu",
+            displayName: "Cemu",
+            subtitle: "Nintendo Wii U",
+            appBundleNames: ["Cemu.app"],
+            releaseSource: .githubRelease(owner: "cemu-project", repo: "Cemu", assetKeywords: ["macos", "osx"]),
+            homepageURL: URL(string: "https://cemu.info/")!,
+            supportsConfigSync: false
+        ),
+        ManagedEmulatorDescriptor(
+            id: "azahar",
+            displayName: "Azahar",
+            subtitle: "Nintendo 3DS",
+            appBundleNames: ["Azahar.app"],
+            releaseSource: .githubRelease(owner: "azahar-emu", repo: "azahar", assetKeywords: ["macos"]),
+            homepageURL: URL(string: "https://azahar-emu.org/")!,
+            supportsConfigSync: true
+        ),
+        ManagedEmulatorDescriptor(
+            id: "melonds",
+            displayName: "melonDS",
+            subtitle: "Nintendo DS / DSi",
+            appBundleNames: ["melonDS.app"],
+            releaseSource: .githubRelease(owner: "melonDS-emu", repo: "melonDS", assetKeywords: ["mac", "macos", "osx"]),
+            homepageURL: URL(string: "https://melonds.kuribo64.net/")!,
+            supportsConfigSync: false
+        ),
+        ManagedEmulatorDescriptor(
+            id: "mgba",
+            displayName: "mGBA",
+            subtitle: "Game Boy / GBC / GBA",
+            appBundleNames: ["mGBA.app"],
+            releaseSource: .githubRelease(owner: "mgba-emu", repo: "mgba", assetKeywords: ["macos", "osx"]),
+            homepageURL: URL(string: "https://mgba.io/")!,
+            supportsConfigSync: false
+        ),
+        ManagedEmulatorDescriptor(
+            id: "flycast",
+            displayName: "Flycast",
+            subtitle: "Sega Dreamcast / NAOMI / Atomiswave",
+            appBundleNames: ["Flycast.app"],
+            releaseSource: .githubRelease(owner: "flyinghead", repo: "flycast", assetKeywords: ["macos", "osx"]),
+            homepageURL: URL(string: "https://github.com/flyinghead/flycast")!,
+            supportsConfigSync: true
+        ),
+        ManagedEmulatorDescriptor(
+            id: "xemu",
+            displayName: "xemu",
+            subtitle: "Microsoft Xbox（初代）",
+            appBundleNames: ["xemu.app"],
+            releaseSource: .githubRelease(owner: "xemu-project", repo: "xemu", assetKeywords: ["macos"]),
+            homepageURL: URL(string: "https://xemu.app/")!,
+            supportsConfigSync: false
+        ),
+        ManagedEmulatorDescriptor(
+            id: "ares",
+            displayName: "ares",
+            subtitle: "多机种高精度模拟（NES / SNES / N64 / MD / Saturn / PCE）",
+            appBundleNames: ["ares.app"],
+            releaseSource: .githubRelease(owner: "ares-emulator", repo: "ares", assetKeywords: ["macos"]),
+            homepageURL: URL(string: "https://ares-emu.net/")!,
+            supportsConfigSync: false
+        ),
+        ManagedEmulatorDescriptor(
+            id: "vita3k",
+            displayName: "Vita3K",
+            subtitle: "Sony PlayStation Vita",
+            appBundleNames: ["Vita3K.app"],
+            releaseSource: .githubRelease(owner: "Vita3K", repo: "Vita3K", assetKeywords: ["macos"]),
+            homepageURL: URL(string: "https://vita3k.org/")!,
+            supportsConfigSync: false
         )
     ]
+
+    private static func rpcs3Descriptor() -> ManagedEmulatorDescriptor {
+        #if arch(arm64)
+        let releaseSource: EmulatorReleaseSource = .githubRelease(
+            owner: "RPCS3",
+            repo: "rpcs3-binaries-mac-arm64",
+            assetKeywords: ["mac", "arm64", "rpcs3"]
+        )
+        #else
+        let releaseSource: EmulatorReleaseSource = .githubRelease(
+            owner: "RPCS3",
+            repo: "rpcs3-binaries-mac",
+            assetKeywords: ["mac", "rpcs3"]
+        )
+        #endif
+        return ManagedEmulatorDescriptor(
+            id: "rpcs3",
+            displayName: "RPCS3",
+            subtitle: "Sony PlayStation 3",
+            appBundleNames: ["RPCS3.app"],
+            releaseSource: releaseSource,
+            homepageURL: URL(string: "https://rpcs3.net/")!,
+            supportsConfigSync: false
+        )
+    }
 
     public static func descriptor(id: String) -> ManagedEmulatorDescriptor? {
         all.first { $0.id == id }

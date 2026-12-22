@@ -76,11 +76,11 @@ flowchart LR
   - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.
   - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config with automatic `.retromac.bak` backups and one-click restore.
 - **Save Manager & iCloud Symlink Sync**
-  - Centralizes 7 save folders across RetroArch, Dolphin, PCSX2, DuckStation, and PPSSPP with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
+  - Centralizes **12 save folders across 10 emulators** (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar, Flycast, and Vita3K) with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
 
 ---
 
-## Managed Emulators
+## Managed Emulators (15 Standalone Emulators + ES-DE)
 
 | Emulator / Frontend | Systems | Version Check | One-Click Install | Config Preset Sync |
 | :--- | :--- | :---: | :---: | :---: |
@@ -91,6 +91,15 @@ flowchart LR
 | **DuckStation** | PlayStation 1 | ✅ | ✅ GitHub Release | ✅ `settings.ini` |
 | **PPSSPP** | PlayStation Portable | ✅ | Official page | ✅ `ppsspp.ini` |
 | **Snes9x** | Super Nintendo (Standalone) | ✅ | ✅ GitHub Release | — |
+| **RPCS3** | PlayStation 3 | ✅ | ✅ GitHub Release (arch-aware) | — |
+| **Cemu** | Wii U | ✅ | ✅ GitHub Release | — |
+| **Azahar** | Nintendo 3DS | ✅ | ✅ GitHub Release | ✅ `qt-config.ini` |
+| **melonDS** | Nintendo DS / DSi | ✅ | ✅ GitHub Release | — |
+| **mGBA** | Game Boy / GBC / GBA | ✅ | ✅ GitHub Release | — |
+| **Flycast** | Dreamcast / NAOMI / Atomiswave | ✅ | ✅ GitHub Release | ✅ `emu.cfg` |
+| **xemu** | Microsoft Xbox (Original) | ✅ | ✅ GitHub Release | — |
+| **ares** | High-accuracy multi-system (NES / SNES / N64 / MD / Saturn / PCE) | ✅ | ✅ GitHub Release | — |
+| **Vita3K** | PlayStation Vita | ✅ | ✅ GitHub Release | — |
 
 ---
 

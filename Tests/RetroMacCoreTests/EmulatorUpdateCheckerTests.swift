@@ -137,4 +137,110 @@ final class EmulatorUpdateCheckerTests: XCTestCase {
             "/Volumes/RetroArch Metal"
         )
     }
+
+    func testCatalogContainsSixteenUniqueEntriesWithBundleNames() {
+        let all = EmulatorCatalog.all
+        XCTAssertEqual(all.count, 16)
+        let ids = Set(all.map(\.id))
+        XCTAssertEqual(ids.count, 16)
+        for descriptor in all {
+            XCTAssertFalse(descriptor.appBundleNames.isEmpty, "\(descriptor.id) must define at least one app bundle")
+        }
+    }
+
+    func testFallsBackToReleasesListWhenLatestReturns404() async throws {
+        let transport = StubHTTPTransport { req in
+            let urlString = req.url!.absoluteString
+            if urlString.hasSuffix("/releases/latest") {
+                return (
+                    Data("{}".utf8),
+                    HTTPURLResponse(url: req.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            XCTAssertTrue(urlString.contains("/releases?per_page=5"))
+            let json = """
+            [
+              {
+                "tag_name": "draft-build",
+                "html_url": "https://example.com/draft",
+                "draft": true,
+                "assets": []
+              },
+              {
+                "tag_name": "2120-rc1",
+                "html_url": "https://github.com/azahar-emu/azahar/releases/tag/2120-rc1",
+                "draft": false,
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "azahar-macos-universal-2120-rc1.zip",
+                    "browser_download_url": "https://example.com/azahar-macos-universal.zip"
+                  }
+                ]
+              }
+            ]
+            """
+            return (
+                Data(json.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+
+        let emptyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("retromac-fallback-\(UUID().uuidString)", isDirectory: true)
+        let checker = EmulatorUpdateChecker(transport: transport, searchDirectories: [emptyDir])
+        let azahar = try XCTUnwrap(EmulatorCatalog.descriptor(id: "azahar"))
+        let status = await checker.checkStatus(for: azahar)
+
+        XCTAssertEqual(status.latestVersion, "2120-rc1")
+        XCTAssertEqual(status.directDownloadURL?.absoluteString, "https://example.com/azahar-macos-universal.zip")
+    }
+
+    func testPickBestMacOSAssetRespectsHostArchitecture() {
+        let arm64Asset = EmulatorUpdateChecker.GitHubAsset(
+            name: "melonDS_1.0_mac_arm64.dmg",
+            downloadURL: URL(string: "https://example.com/melonds-arm64.dmg")!
+        )
+        let intelAsset = EmulatorUpdateChecker.GitHubAsset(
+            name: "melonDS_1.0_mac_x64.dmg",
+            downloadURL: URL(string: "https://example.com/melonds-x64.dmg")!
+        )
+        let cemuIntelOnly = EmulatorUpdateChecker.GitHubAsset(
+            name: "cemu-2.5-macos-12-x64.dmg",
+            downloadURL: URL(string: "https://example.com/cemu-x64.dmg")!
+        )
+
+        XCTAssertEqual(
+            EmulatorUpdateChecker.pickBestMacOSAsset(
+                from: [intelAsset, arm64Asset],
+                keywords: ["mac"],
+                preferArm64: true
+            )?.absoluteString,
+            "https://example.com/melonds-arm64.dmg"
+        )
+        XCTAssertEqual(
+            EmulatorUpdateChecker.pickBestMacOSAsset(
+                from: [intelAsset, arm64Asset],
+                keywords: ["mac"],
+                preferArm64: false
+            )?.absoluteString,
+            "https://example.com/melonds-x64.dmg"
+        )
+        XCTAssertNil(
+            EmulatorUpdateChecker.pickBestMacOSAsset(
+                from: [arm64Asset],
+                keywords: ["mac"],
+                preferArm64: false
+            )
+        )
+        // Rosetta 2 fallback for Intel-only macOS DMGs on Apple Silicon
+        XCTAssertEqual(
+            EmulatorUpdateChecker.pickBestMacOSAsset(
+                from: [cemuIntelOnly],
+                keywords: ["macos"],
+                preferArm64: true
+            )?.absoluteString,
+            "https://example.com/cemu-x64.dmg"
+        )
+    }
 }

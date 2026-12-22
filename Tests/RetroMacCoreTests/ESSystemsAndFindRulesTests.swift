@@ -139,4 +139,22 @@ final class ESSystemsAndFindRulesTests: XCTestCase {
         XCTAssertEqual(loaded[0].commands.first?.label, "Custom Snes9x")
         XCTAssertEqual(loaded[1].name, "homebrew")
     }
+
+    func testBuiltInFallbackCoversFifteenEmulatorsAndTwentySystems() {
+        let rules = ESFindRulesParser.builtInFallbackRules()
+        let expectedEmulators = [
+            "RETROARCH", "DOLPHIN", "PCSX2", "PPSSPP", "DUCKSTATION", "SNES9X",
+            "RPCS3", "CEMU", "AZAHAR", "MELONDS", "MGBA", "FLYCAST", "XEMU", "ARES", "VITA3K"
+        ]
+        for emu in expectedEmulators {
+            XCTAssertFalse(rules.emulatorRules(named: emu).isEmpty, "Missing fallback find rule for \(emu)")
+        }
+
+        let romsRoot = URL(fileURLWithPath: "/Users/tester/ROMs", isDirectory: true)
+        let systems = ESSystemsParser.builtInFallbackSystems(romsDirectory: romsRoot)
+        XCTAssertEqual(systems.count, 20)
+        for system in systems {
+            XCTAssertFalse(system.commands.isEmpty, "System \(system.name) must have at least one launch command")
+        }
+    }
 }

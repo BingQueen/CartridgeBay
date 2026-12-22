@@ -214,6 +214,27 @@ jobs:
           \`\`\`bash
           xattr -cr /Applications/RetroMac.app
           \`\`\`
+
+          ---
+
+          ### Release Notes (English)
+
+          Highlights in RetroMac \`${TAG_NAME}\`:
+          - **First-Launch Setup Wizard & Default Portable Mode**: Unified portable root directory (defaults to \`~/RetroMac\`, auto-creating \`roms/\`, \`bios/\`, \`emulators/\`, \`saves/\`, and \`es-de/\`), prioritized detection for \`RetroMac.app/Contents/Resources/BundledApps/\`, plus the \`packaging/bundle-apps.sh\` helper script.
+          - **One-Click Automated Emulator Installation**: ES-DE, Dolphin, PPSSPP, and all 15 standalone emulators now support one-click DMG/archive download, automatic DMG SLA acceptance, extraction into \`emulators/\`, and quarantine removal—plus an **Install All** batch action with cancel support in both the Setup Wizard and Emulator Center.
+          - **Resilient Rate-Limit Fallbacks**: Automatic fallback to Homebrew Cask JSON CDN for emulator checks and GitHub Releases Atom feeds for in-app update checks when GitHub API returns HTTP 403/429.
+          - **One-Click Cloud Sync All**: Added an **Enable Cloud Sync for All** button in Save Manager to symlink all emulator save directories to iCloud Drive or a custom cloud folder in one click.
+          - **Scraper Language & Compliance**: Upgraded scraper language preference to **Default Language First / English First / Original** (dynamically following the active UI/system language), added \`THIRD_PARTY_NOTICES.md\`, and resolved all Swift 6 strict concurrency warnings.
+
+          Verified on \`macos-15\` CI with all unit tests and Universal (\`arm64\` + \`x86_64\`) build checks passing.
+
+          ### Installation (Ad-hoc Signed Community Build)
+
+          This Universal build (\`arm64\` + \`x86_64\`) is ad-hoc signed and not notarized. If macOS Gatekeeper blocks the app after dragging it to \`/Applications\`, run:
+
+          \`\`\`bash
+          xattr -cr /Applications/RetroMac.app
+          \`\`\`
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber

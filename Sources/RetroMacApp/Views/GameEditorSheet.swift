@@ -166,19 +166,19 @@ struct GameEditorSheet: View {
     }
 
     private func save() {
-        let update = GameMetadataUpdate(
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            description: description,
-            genre: genre,
-            developer: developer,
-            publisher: publisher,
-            players: players,
-            rating: hasRating ? (ratingOutOfTen / 10.0) : nil,
-            clearRating: !hasRating,
-            releaseDate: hasReleaseDate ? releaseDate : nil,
-            clearReleaseDate: !hasReleaseDate,
-            isFavorite: isFavorite
-        )
+        let update = GameMetadataUpdate { update in
+            update.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            update.description = description
+            update.genre = genre
+            update.developer = developer
+            update.publisher = publisher
+            update.players = players
+            update.rating = hasRating ? (ratingOutOfTen / 10.0) : nil
+            update.clearRating = !hasRating
+            update.releaseDate = hasReleaseDate ? releaseDate : nil
+            update.clearReleaseDate = !hasReleaseDate
+            update.isFavorite = isFavorite
+        }
         viewModel.saveGameEdits(for: game, update: update, newCoverImageURL: selectedCoverURL)
         dismiss()
     }

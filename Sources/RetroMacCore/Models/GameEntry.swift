@@ -59,36 +59,24 @@ public struct GamelistRecord: Sendable, Equatable {
 
     public init(
         normalizedPath: String,
-        name: String? = nil,
-        description: String? = nil,
-        rating: Double? = nil,
-        releaseDate: Date? = nil,
-        developer: String? = nil,
-        publisher: String? = nil,
-        genre: String? = nil,
-        players: String? = nil,
-        isFavorite: Bool = false,
-        isHidden: Bool = false,
-        playCount: Int = 0,
-        lastPlayed: Date? = nil,
-        gameTimeMinutes: Int = 0,
-        altEmulator: String? = nil
+        configure: ((inout GamelistRecord) -> Void)? = nil
     ) {
         self.normalizedPath = normalizedPath
-        self.name = name
-        self.description = description
-        self.rating = rating
-        self.releaseDate = releaseDate
-        self.developer = developer
-        self.publisher = publisher
-        self.genre = genre
-        self.players = players
-        self.isFavorite = isFavorite
-        self.isHidden = isHidden
-        self.playCount = playCount
-        self.lastPlayed = lastPlayed
-        self.gameTimeMinutes = gameTimeMinutes
-        self.altEmulator = altEmulator
+        self.name = nil
+        self.description = nil
+        self.rating = nil
+        self.releaseDate = nil
+        self.developer = nil
+        self.publisher = nil
+        self.genre = nil
+        self.players = nil
+        self.isFavorite = false
+        self.isHidden = false
+        self.playCount = 0
+        self.lastPlayed = nil
+        self.gameTimeMinutes = 0
+        self.altEmulator = nil
+        configure?(&self)
     }
 }
 
@@ -122,39 +110,28 @@ public struct GameEntry: Sendable, Hashable, Identifiable {
         romURL: URL,
         relativePath: String,
         name: String,
-        description: String? = nil,
-        rating: Double? = nil,
-        releaseDate: Date? = nil,
-        developer: String? = nil,
-        publisher: String? = nil,
-        genre: String? = nil,
-        players: String? = nil,
-        isFavorite: Bool = false,
-        isHidden: Bool = false,
-        playCount: Int = 0,
-        lastPlayed: Date? = nil,
-        gameTimeMinutes: Int = 0,
-        altEmulator: String? = nil,
-        media: GameMedia = GameMedia()
+        media: GameMedia = GameMedia(),
+        configure: ((inout GameEntry) -> Void)? = nil
     ) {
         self.systemName = systemName
         self.romURL = romURL.standardizedFileURL
         self.relativePath = GamelistStore.normalizeGamelistPath(relativePath)
         self.name = name
-        self.description = description
-        self.rating = rating
-        self.releaseDate = releaseDate
-        self.developer = developer
-        self.publisher = publisher
-        self.genre = genre
-        self.players = players
-        self.isFavorite = isFavorite
-        self.isHidden = isHidden
-        self.playCount = playCount
-        self.lastPlayed = lastPlayed
-        self.gameTimeMinutes = gameTimeMinutes
-        self.altEmulator = altEmulator
+        self.description = nil
+        self.rating = nil
+        self.releaseDate = nil
+        self.developer = nil
+        self.publisher = nil
+        self.genre = nil
+        self.players = nil
+        self.isFavorite = false
+        self.isHidden = false
+        self.playCount = 0
+        self.lastPlayed = nil
+        self.gameTimeMinutes = 0
+        self.altEmulator = nil
         self.media = media
+        configure?(&self)
     }
 
     /// Applies values from a parsed `GamelistRecord`, keeping existing filename/URL identity.

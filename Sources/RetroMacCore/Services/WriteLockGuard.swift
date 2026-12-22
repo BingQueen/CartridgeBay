@@ -4,22 +4,22 @@ import Foundation
 /// When locked, `gamelist.xml` modifications must be refused to prevent data loss.
 public final class WriteLockState: @unchecked Sendable {
     private let lock = NSLock()
-    private var _isESDERunning: Bool
+    private var lockedState: Bool
 
     public init(isESDERunning: Bool = false) {
-        self._isESDERunning = isESDERunning
+        self.lockedState = isESDERunning
     }
 
     public var isESDERunning: Bool {
         get {
             lock.lock()
             defer { lock.unlock() }
-            return _isESDERunning
+            return lockedState
         }
         set {
             lock.lock()
             defer { lock.unlock() }
-            _isESDERunning = newValue
+            lockedState = newValue
         }
     }
 }

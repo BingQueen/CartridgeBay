@@ -23,7 +23,7 @@ macOS has long lacked a free, open-source retro game frontend that feels genuine
 
 - **Zero emulator-core maintenance**: Delegates emulation and Big Picture theming to RetroArch, standalone emulators, and `ES-DE.app`, avoiding licensing conflicts and solo-maintainer burnout.
 - **Single Source of Truth**: Directly reads and writes ES-DE's standard layout (`~/ROMs`, `gamelist.xml`, `downloaded_media`, `es_systems.xml`, `es_find_rules.xml`) instead of inventing a duplicate database.
-- **Pure native stack**: Built with Swift 5.9, SwiftUI, `Foundation`, and `CryptoKit` — zero third-party dependencies, distributed as a non-sandboxed Universal (`arm64` + `x86_64`) app.
+- **Pure native stack**: Built with Swift 5.9, SwiftUI, and `Foundation` — zero third-party dependencies, distributed as a non-sandboxed Universal (`arm64` + `x86_64`) app.
 
 ---
 
@@ -68,7 +68,7 @@ flowchart LR
 - **Lossless Metadata Editor & Custom Covers**
   - Edit display names (Unicode/CJK ready), genre, rating, release date, developer, publisher, player count, description, and custom cover artwork directly into ES-DE paths.
 - **Built-in Scraper (IGDB & ScreenScraper)**
-  - Language preferences (*Chinese First*, *English First*, *Original*), automatic `CRC32 / MD5 / SHA1` hashing, single or batch missing-cover scraping with cancellation.
+  - Language preferences (*Chinese First*, *English First*, *Original*), automatic `CRC32` ROM checksum lookup, single or batch missing-cover scraping with cancellation.
   - Credentials stay strictly local at `~/Library/Application Support/RetroMac/scraper_config.json` (`0600`).
 - **Emulator Manager & RetroBat-Style Config Sync**
   - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.

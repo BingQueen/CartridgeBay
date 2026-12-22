@@ -21,42 +21,25 @@ public struct GameMetadataUpdate: Sendable, Equatable {
     public var altEmulator: String?
     public var clearAltEmulator: Bool
 
-    public init(
-        name: String? = nil,
-        description: String? = nil,
-        genre: String? = nil,
-        developer: String? = nil,
-        publisher: String? = nil,
-        players: String? = nil,
-        rating: Double? = nil,
-        clearRating: Bool = false,
-        releaseDate: Date? = nil,
-        clearReleaseDate: Bool = false,
-        isFavorite: Bool? = nil,
-        isHidden: Bool? = nil,
-        playCount: Int? = nil,
-        lastPlayed: Date? = nil,
-        gameTimeMinutes: Int? = nil,
-        altEmulator: String? = nil,
-        clearAltEmulator: Bool = false
-    ) {
-        self.name = name
-        self.description = description
-        self.genre = genre
-        self.developer = developer
-        self.publisher = publisher
-        self.players = players
-        self.rating = rating
-        self.clearRating = clearRating
-        self.releaseDate = releaseDate
-        self.clearReleaseDate = clearReleaseDate
-        self.isFavorite = isFavorite
-        self.isHidden = isHidden
-        self.playCount = playCount
-        self.lastPlayed = lastPlayed
-        self.gameTimeMinutes = gameTimeMinutes
-        self.altEmulator = altEmulator
-        self.clearAltEmulator = clearAltEmulator
+    public init(_ configure: (inout GameMetadataUpdate) -> Void = { _ in }) {
+        self.name = nil
+        self.description = nil
+        self.genre = nil
+        self.developer = nil
+        self.publisher = nil
+        self.players = nil
+        self.rating = nil
+        self.clearRating = false
+        self.releaseDate = nil
+        self.clearReleaseDate = false
+        self.isFavorite = nil
+        self.isHidden = nil
+        self.playCount = nil
+        self.lastPlayed = nil
+        self.gameTimeMinutes = nil
+        self.altEmulator = nil
+        self.clearAltEmulator = false
+        configure(&self)
     }
 }
 
@@ -122,23 +105,22 @@ public enum GamelistStore {
             let isFavorite = parseBool(childString(gameEl, "favorite"))
             let isHidden = parseBool(childString(gameEl, "hidden"))
 
-            let record = GamelistRecord(
-                normalizedPath: normalized,
-                name: childString(gameEl, "name"),
-                description: childString(gameEl, "desc"),
-                rating: ratingValue,
-                releaseDate: releaseDate,
-                developer: childString(gameEl, "developer"),
-                publisher: childString(gameEl, "publisher"),
-                genre: childString(gameEl, "genre"),
-                players: childString(gameEl, "players"),
-                isFavorite: isFavorite,
-                isHidden: isHidden,
-                playCount: playCount,
-                lastPlayed: lastPlayed,
-                gameTimeMinutes: gameTime,
-                altEmulator: childString(gameEl, "altemulator")
-            )
+            let record = GamelistRecord(normalizedPath: normalized) { item in
+                item.name = childString(gameEl, "name")
+                item.description = childString(gameEl, "desc")
+                item.rating = ratingValue
+                item.releaseDate = releaseDate
+                item.developer = childString(gameEl, "developer")
+                item.publisher = childString(gameEl, "publisher")
+                item.genre = childString(gameEl, "genre")
+                item.players = childString(gameEl, "players")
+                item.isFavorite = isFavorite
+                item.isHidden = isHidden
+                item.playCount = playCount
+                item.lastPlayed = lastPlayed
+                item.gameTimeMinutes = gameTime
+                item.altEmulator = childString(gameEl, "altemulator")
+            }
             records[normalized] = record
         }
 

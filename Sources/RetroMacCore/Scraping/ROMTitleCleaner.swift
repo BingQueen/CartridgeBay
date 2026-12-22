@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Normalizes ROM filenames into clean game titles suitable for metadata search APIs.
@@ -36,18 +35,14 @@ public enum ROMTitleCleaner {
     }
 }
 
-/// Optional CRC32/MD5/SHA1 file hashes used by ScreenScraper for exact ROM identification.
+/// Optional CRC32 file checksum used by ScreenScraper for exact ROM identification.
 public struct ROMHashes: Sendable, Equatable {
     public let fileSize: Int64
     public let crc32: String?
-    public let md5: String?
-    public let sha1: String?
 
-    public init(fileSize: Int64, crc32: String? = nil, md5: String? = nil, sha1: String? = nil) {
+    public init(fileSize: Int64, crc32: String? = nil) {
         self.fileSize = fileSize
         self.crc32 = crc32
-        self.md5 = md5
-        self.sha1 = sha1
     }
 
     public static let defaultMaxHashBytes: Int64 = 64 * 1024 * 1024
@@ -68,10 +63,7 @@ public struct ROMHashes: Sendable, Equatable {
         }
 
         let crc = computeCRC32Hex(data)
-        // Non-cryptographic ROM checksums required by the ScreenScraper v2 lookup API (not used for security).
-        let md5Hex = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined() // NOSONAR
-        let sha1Hex = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined() // NOSONAR
-        return ROMHashes(fileSize: fileSize, crc32: crc, md5: md5Hex, sha1: sha1Hex)
+        return ROMHashes(fileSize: fileSize, crc32: crc)
     }
 
     private static let crcTable: [UInt32] = {

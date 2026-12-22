@@ -464,7 +464,9 @@ final class LibraryViewModel {
     func toggleFavorite(for game: GameEntry) {
         guard ensureWritable() else { return }
         let newValue = !game.isFavorite
-        let update = GameMetadataUpdate(isFavorite: newValue)
+        let update = GameMetadataUpdate { update in
+            update.isFavorite = newValue
+        }
         applyMetadataUpdate(update, to: game) { entry in
             entry.isFavorite = newValue
         }
@@ -473,10 +475,10 @@ final class LibraryViewModel {
     func setAltEmulator(_ label: String?, for game: GameEntry) {
         guard ensureWritable() else { return }
         let normalized = (label?.isEmpty == false) ? label : nil
-        let update = GameMetadataUpdate(
-            altEmulator: normalized,
-            clearAltEmulator: normalized == nil
-        )
+        let update = GameMetadataUpdate { update in
+            update.altEmulator = normalized
+            update.clearAltEmulator = normalized == nil
+        }
         applyMetadataUpdate(update, to: game) { entry in
             entry.altEmulator = normalized
         }
@@ -1060,11 +1062,11 @@ final class LibraryViewModel {
         let newMinutes = baseMinutes + addedMinutes
         let now = Date()
 
-        let update = GameMetadataUpdate(
-            playCount: newPlayCount,
-            lastPlayed: now,
-            gameTimeMinutes: newMinutes
-        )
+        let update = GameMetadataUpdate { update in
+            update.playCount = newPlayCount
+            update.lastPlayed = now
+            update.gameTimeMinutes = newMinutes
+        }
         applyMetadataUpdate(update, to: game) { entry in
             entry.playCount = newPlayCount
             entry.lastPlayed = now

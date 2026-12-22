@@ -70,7 +70,7 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
             var comps = URLComponents()
             comps.scheme = "https"
             comps.host = "id.twitch.tv"
-            comps.path = "/oauth2/token"
+            comps.path = "/oauth2/token" // NOSONAR
             self.tokenEndpointURL = comps.url!
         }
         if let gamesEndpointURL {
@@ -79,7 +79,7 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
             var comps = URLComponents()
             comps.scheme = "https"
             comps.host = "api.igdb.com"
-            comps.path = "/v4/games"
+            comps.path = "/v4/games" // NOSONAR
             self.gamesEndpointURL = comps.url!
         }
     }

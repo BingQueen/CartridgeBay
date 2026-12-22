@@ -23,7 +23,7 @@
 
 - **不碰底层核心维护**：把模拟核心与大屏主题生态交给 RetroArch / 独立模拟器 / ES-DE，彻底避开协议纠纷与单人维护黑洞。
 - **单一数据源，桌面与大屏零割裂**：直接读写 ES-DE 的 `~/ROMs`、`gamelist.xml`、`downloaded_media`、`es_systems.xml` 与 `es_find_rules.xml`，不维护第二套数据库。
-- **原生 SwiftUI · 零第三方依赖 · 非沙盒分发**：纯 `SwiftUI` + `Foundation`（+ `CryptoKit`），支持 `arm64 + x86_64` Universal 构建。
+- **原生 SwiftUI · 零第三方依赖 · 非沙盒分发**：纯 `SwiftUI` + `Foundation`，支持 `arm64 + x86_64` Universal 构建。
 
 ---
 
@@ -68,7 +68,7 @@ flowchart LR
 - **桌面端无损编辑 + 自定义封面**
   - 直接修改中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与封面图，原样写回 ES-DE 目录。
 - **内置封面与元数据刮削器（IGDB / ScreenScraper）**
-  - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32 / MD5 / SHA1`，支持单款与批量缺失封面刮削及任务取消。
+  - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32` 校验和匹配，支持单款与批量缺失封面刮削及任务取消。
   - API 凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`（权限 `0600`）。
 - **模拟器与配置中心（RetroBat 模式）**
   - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
@@ -163,7 +163,7 @@ RetroMac/
 ├── Package.swift                      # SwiftPM 配置 (macOS 14+)
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
-│   ├── RetroMacCore/                  # 纯 Foundation (+ CryptoKit) 核心库
+│   ├── RetroMacCore/                  # 纯 Foundation 核心库
 │   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 无损补丁 / 配置同步
 │   │   ├── Importing/                 # ROM 魔数识别器 / 成组导入器
 │   │   ├── Models/

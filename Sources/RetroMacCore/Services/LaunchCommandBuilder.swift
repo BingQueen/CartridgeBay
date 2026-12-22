@@ -73,7 +73,7 @@ public struct LaunchCommandBuilder {
         } else {
             let envPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
             var paths = envPath.split(separator: ":").map(String.init)
-            for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] where !paths.contains(extra) {
+            for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] where !paths.contains(extra) { // NOSONAR
                 paths.append(extra)
             }
             self.searchPaths = paths
@@ -108,6 +108,16 @@ public struct LaunchCommandBuilder {
         let baseName = game.romURL.deletingPathExtension().lastPathComponent
         let fileInDir = game.relativePath
 
+        let expansionContext = TokenExpansionContext(
+            romPath: romPath,
+            romDir: romDir,
+            romFilename: romFilename,
+            baseName: baseName,
+            fileInDir: fileInDir,
+            romsRoot: paths.romsDirectory.path,
+            esdeRoot: paths.esdeDataDirectory.path
+        )
+
         for token in rawTokens {
             let upperToken = token.uppercased()
             if Self.controlDirectives.contains(upperToken) || upperToken.hasPrefix("%INJECT%=") {
@@ -120,14 +130,8 @@ public struct LaunchCommandBuilder {
 
             let expanded = try expandToken(
                 token,
+                context: expansionContext,
                 findRules: findRules,
-                romPath: romPath,
-                romDir: romDir,
-                romFilename: romFilename,
-                baseName: baseName,
-                fileInDir: fileInDir,
-                romsRoot: paths.romsDirectory.path,
-                esdeRoot: paths.esdeDataDirectory.path,
                 resolvedExecutable: &firstExecutableURL
             )
 
@@ -248,16 +252,20 @@ public struct LaunchCommandBuilder {
         return tokens
     }
 
+    private struct TokenExpansionContext {
+        let romPath: String
+        let romDir: String
+        let romFilename: String
+        let baseName: String
+        let fileInDir: String
+        let romsRoot: String
+        let esdeRoot: String
+    }
+
     private func expandToken(
         _ token: String,
+        context: TokenExpansionContext,
         findRules: FindRuleSet,
-        romPath: String,
-        romDir: String,
-        romFilename: String,
-        baseName: String,
-        fileInDir: String,
-        romsRoot: String,
-        esdeRoot: String,
         resolvedExecutable: inout URL?
     ) throws -> String {
         var value = token
@@ -278,14 +286,14 @@ public struct LaunchCommandBuilder {
         }
 
         let replacements: [(String, String)] = [
-            ("%ROMRAW%", romPath),
-            ("%ROM%", romPath),
-            ("%BASENAME%", baseName),
-            ("%ROMFILENAME%", romFilename),
-            ("%ROMDIR%", romDir),
-            ("%FILEINDIR%", fileInDir),
-            ("%ROMPATH%", romsRoot),
-            ("%ESPATH%", esdeRoot)
+            ("%ROMRAW%", context.romPath),
+            ("%ROM%", context.romPath),
+            ("%BASENAME%", context.baseName),
+            ("%ROMFILENAME%", context.romFilename),
+            ("%ROMDIR%", context.romDir),
+            ("%FILEINDIR%", context.fileInDir),
+            ("%ROMPATH%", context.romsRoot),
+            ("%ESPATH%", context.esdeRoot)
         ]
         for (placeholder, replacement) in replacements {
             value = value.replacingOccurrences(of: placeholder, with: replacement)

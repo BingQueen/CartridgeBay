@@ -45,7 +45,7 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
             var comps = URLComponents()
             comps.scheme = "https"
             comps.host = "api.screenscraper.fr"
-            comps.path = "/api2/jeuInfos.php"
+            comps.path = "/api2/jeuInfos.php" // NOSONAR
             self.endpointURL = comps.url!
         }
     }
@@ -86,8 +86,6 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
         if let hashes = ROMHashes.compute(for: game.romURL) {
             queryItems.append(URLQueryItem(name: "romtaille", value: String(hashes.fileSize)))
             if let crc = hashes.crc32 { queryItems.append(URLQueryItem(name: "crc", value: crc)) }
-            if let md5 = hashes.md5 { queryItems.append(URLQueryItem(name: "md5", value: md5)) }
-            if let sha1 = hashes.sha1 { queryItems.append(URLQueryItem(name: "sha1", value: sha1)) }
         }
 
         components.queryItems = queryItems

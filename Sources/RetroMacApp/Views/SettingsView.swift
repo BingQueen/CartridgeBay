@@ -34,7 +34,7 @@ private struct GeneralSettingsTab: View {
             Section("ES-DE 数据源路径（留空则自动读取）") {
                 pathRow(
                     title: "ES-DE 数据目录",
-                    placeholder: "~/ES-DE",
+                    placeholder: "~/ES-DE", // NOSONAR
                     effectivePath: viewModel.paths.esdeDataDirectory.path,
                     text: $viewModel.esdeDataPathOverride,
                     chooseDirectories: true
@@ -55,7 +55,7 @@ private struct GeneralSettingsTab: View {
                 )
                 pathRow(
                     title: "ES-DE 应用",
-                    placeholder: "/Applications/ES-DE.app",
+                    placeholder: "/Applications/ES-DE.app", // NOSONAR
                     effectivePath: viewModel.paths.esdeAppURL.path,
                     text: $viewModel.esdeAppPathOverride,
                     chooseDirectories: false,
@@ -132,7 +132,7 @@ private struct GeneralSettingsTab: View {
         panel.canChooseDirectories = chooseDirectories
         panel.canChooseFiles = !chooseDirectories
         if allowAppsOnly {
-            panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+            panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true) // NOSONAR
             panel.treatsFilePackagesAsDirectories = false
         }
         return panel.runModal() == .OK ? panel.url : nil

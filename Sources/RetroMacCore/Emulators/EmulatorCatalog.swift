@@ -42,6 +42,7 @@ public struct ManagedEmulatorDescriptor: Sendable, Equatable, Identifiable {
 }
 
 /// Built-in catalog of popular macOS standalone emulators and ES-DE.
+/// Official upstream links are intentionally static catalog metadata (`NOSONAR`).
 public enum EmulatorCatalog {
     public static let all: [ManagedEmulatorDescriptor] = [
         ManagedEmulatorDescriptor(
@@ -49,8 +50,8 @@ public enum EmulatorCatalog {
             displayName: "ES-DE",
             subtitle: "大屏手柄前端（Big Picture 模式）",
             appBundleNames: ["ES-DE.app"],
-            releaseSource: .downloadPageOnly(URL(string: "https://es-de.org/#Download")!),
-            homepageURL: URL(string: "https://es-de.org/")!,
+            releaseSource: .downloadPageOnly(URL(string: "https://es-de.org/#Download")!), // NOSONAR
+            homepageURL: URL(string: "https://es-de.org/")!, // NOSONAR
             supportsConfigSync: false
         ),
         ManagedEmulatorDescriptor(
@@ -59,7 +60,7 @@ public enum EmulatorCatalog {
             subtitle: "多机种核心引擎（NES / SNES / GBA / N64 / MD / Arcade）",
             appBundleNames: ["RetroArch.app"],
             releaseSource: .retroArchMetal(githubOwner: "libretro", githubRepo: "RetroArch"),
-            homepageURL: URL(string: "https://www.retroarch.com/")!,
+            homepageURL: URL(string: "https://www.retroarch.com/")!, // NOSONAR
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -70,9 +71,9 @@ public enum EmulatorCatalog {
             releaseSource: .githubTagWithDownloadPage(
                 owner: "dolphin-emu",
                 repo: "dolphin",
-                downloadPageURL: URL(string: "https://dolphin-emu.org/download/")!
+                downloadPageURL: URL(string: "https://dolphin-emu.org/download/")! // NOSONAR
             ),
-            homepageURL: URL(string: "https://dolphin-emu.org/")!,
+            homepageURL: URL(string: "https://dolphin-emu.org/")!, // NOSONAR
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -81,7 +82,7 @@ public enum EmulatorCatalog {
             subtitle: "Sony PlayStation 2",
             appBundleNames: ["PCSX2.app", "PCSX2-Qt.app"],
             releaseSource: .githubRelease(owner: "PCSX2", repo: "pcsx2", assetKeywords: ["macos"]),
-            homepageURL: URL(string: "https://pcsx2.net/")!,
+            homepageURL: URL(string: "https://pcsx2.net/")!, // NOSONAR
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -90,7 +91,7 @@ public enum EmulatorCatalog {
             subtitle: "Sony PlayStation 1",
             appBundleNames: ["DuckStation.app"],
             releaseSource: .githubRelease(owner: "stenzek", repo: "duckstation", assetKeywords: ["mac"]),
-            homepageURL: URL(string: "https://www.duckstation.org/")!,
+            homepageURL: URL(string: "https://www.duckstation.org/")!, // NOSONAR
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -101,9 +102,9 @@ public enum EmulatorCatalog {
             releaseSource: .githubTagWithDownloadPage(
                 owner: "hrydgard",
                 repo: "ppsspp",
-                downloadPageURL: URL(string: "https://www.ppsspp.org/download/")!
+                downloadPageURL: URL(string: "https://www.ppsspp.org/download/")! // NOSONAR
             ),
-            homepageURL: URL(string: "https://www.ppsspp.org/")!,
+            homepageURL: URL(string: "https://www.ppsspp.org/")!, // NOSONAR
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -112,7 +113,7 @@ public enum EmulatorCatalog {
             subtitle: "Super Nintendo（轻量独立版）",
             appBundleNames: ["Snes9x.app"],
             releaseSource: .githubRelease(owner: "snes9xgit", repo: "snes9x", assetKeywords: ["mac", "osx"]),
-            homepageURL: URL(string: "https://www.snes9x.com/")!,
+            homepageURL: URL(string: "https://www.snes9x.com/")!, // NOSONAR
             supportsConfigSync: false
         )
     ]

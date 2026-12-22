@@ -39,12 +39,12 @@ final class GamelistStoreTests: XCTestCase {
 
         let playedAt = try XCTUnwrap(GamelistDateFormatter.parse("20261222T103000"))
         try GamelistStore.applyUpdate(
-            GameMetadataUpdate(
-                isFavorite: true,
-                playCount: 4,
-                lastPlayed: playedAt,
-                gameTimeMinutes: 45
-            ),
+            GameMetadataUpdate { update in
+                update.isFavorite = true
+                update.playCount = 4
+                update.lastPlayed = playedAt
+                update.gameTimeMinutes = 45
+            },
             forNormalizedPath: "Starlight Drift.sfc",
             defaultName: "Starlight Drift",
             in: url,
@@ -71,7 +71,10 @@ final class GamelistStoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         try GamelistStore.applyUpdate(
-            GameMetadataUpdate(isFavorite: true, altEmulator: "Snes9x (Standalone)"),
+            GameMetadataUpdate { update in
+                update.isFavorite = true
+                update.altEmulator = "Snes9x (Standalone)"
+            },
             forNormalizedPath: "./Sub/Amber Citadel.sfc",
             defaultName: "Amber Citadel",
             in: url,
@@ -91,7 +94,9 @@ final class GamelistStoreTests: XCTestCase {
 
         XCTAssertThrowsError(
             try GamelistStore.applyUpdate(
-                GameMetadataUpdate(isFavorite: true),
+                GameMetadataUpdate { update in
+                    update.isFavorite = true
+                },
                 forNormalizedPath: "Game.sfc",
                 defaultName: "Game",
                 in: url,
@@ -131,17 +136,17 @@ final class GamelistStoreTests: XCTestCase {
 
         let releaseDate = try XCTUnwrap(GamelistDateFormatter.parse("20240615T000000"))
         try GamelistStore.applyUpdate(
-            GameMetadataUpdate(
-                name: "黑色信号",
-                description: "复古横向卷轴射击游戏。",
-                genre: "射击",
-                developer: "",
-                publisher: "Homebrew Press",
-                players: "1-2",
-                rating: 0.92,
-                releaseDate: releaseDate,
-                isFavorite: true
-            ),
+            GameMetadataUpdate { update in
+                update.name = "黑色信号"
+                update.description = "复古横向卷轴射击游戏。"
+                update.genre = "射击"
+                update.developer = ""
+                update.publisher = "Homebrew Press"
+                update.players = "1-2"
+                update.rating = 0.92
+                update.releaseDate = releaseDate
+                update.isFavorite = true
+            },
             forNormalizedPath: "Kuroi Signal.sfc",
             defaultName: "Kuroi Signal",
             in: url,

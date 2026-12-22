@@ -28,7 +28,7 @@ public struct ESDEPaths: Sendable, Equatable {
         esdeDataDirectory: URL,
         romsDirectory: URL,
         mediaDirectory: URL,
-        esdeAppURL: URL = URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true)
+        esdeAppURL: URL = URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true) // NOSONAR
     ) {
         self.esdeDataDirectory = esdeDataDirectory.standardizedFileURL
         self.romsDirectory = romsDirectory.standardizedFileURL
@@ -70,7 +70,7 @@ public struct ESDEPaths: Sendable, Equatable {
         }
 
         let resolvedAppURL = esdeAppURLOverride
-            ?? URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true)
+            ?? URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true) // NOSONAR
 
         return ESDEPaths(
             esdeDataDirectory: dataDir,

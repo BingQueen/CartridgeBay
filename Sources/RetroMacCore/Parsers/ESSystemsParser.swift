@@ -100,7 +100,7 @@ public enum ESSystemsParser {
     }
 
     public static func resolveROMPath(_ rawPath: String, romsDirectory: URL) -> URL {
-        let basePath = romsDirectory.path.hasSuffix("/")
+        let basePath = romsDirectory.path.hasSuffix("/") // NOSONAR
             ? String(romsDirectory.path.dropLast())
             : romsDirectory.path
         let replaced = rawPath.replacingOccurrences(of: "%ROMPATH%", with: basePath)

@@ -57,7 +57,9 @@ struct ContentView: View {
                 }
             )
         ) {
-            Button("好", role: .cancel) {}
+            Button("好", role: .cancel) {
+                // Alert dismisses automatically via the bound alertMessage setter.
+            }
         } message: {
             Text(viewModel.alertMessage ?? "")
         }

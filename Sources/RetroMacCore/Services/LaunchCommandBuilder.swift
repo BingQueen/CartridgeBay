@@ -322,15 +322,41 @@ public struct LaunchCommandBuilder {
         let groups = findRules.emulatorRules(named: name)
         var searched: [String] = []
 
-        // Priority 1: Check bundled apps & portable emulators directories for matching `.app` bundles.
+        // Priority 1: Check bundled apps & portable emulators directories for matching `.app` bundles
+        // (including versioned bundle names such as `PCSX2-v2.2.0.app`).
         if !additionalAppDirectories.isEmpty {
             let candidateAppNames = Self.extractAppBundleNames(from: groups)
+            let basePrefixes = candidateAppNames.map {
+                URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent.lowercased()
+            }.filter { !$0.isEmpty }
+
             for directory in additionalAppDirectories {
                 for appName in candidateAppNames {
                     let appURL = directory.appendingPathComponent(appName, isDirectory: true)
                     searched.append(appURL.path)
                     if fileExists(appURL.path) {
                         return resolveExecutable(from: appURL)
+                    }
+                }
+                if let entries = try? FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                ) {
+                    let versioned = entries
+                        .filter { $0.pathExtension.lowercased() == "app" }
+                        .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedDescending }
+                        .first { url in
+                            let baseName = url.deletingPathExtension().lastPathComponent.lowercased()
+                            return basePrefixes.contains { prefix in
+                                baseName.hasPrefix(prefix + "-")
+                                    || baseName.hasPrefix(prefix + " ")
+                                    || baseName.hasPrefix(prefix + "_")
+                            }
+                        }
+                    if let versioned {
+                        searched.append(versioned.path)
+                        return resolveExecutable(from: versioned)
                     }
                 }
             }

@@ -11,7 +11,7 @@ struct RetroMacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("RetroMac") {
+        Window("RetroMac", id: "main") {
             ContentView(viewModel: viewModel)
                 .frame(minWidth: 940, minHeight: 620)
         }

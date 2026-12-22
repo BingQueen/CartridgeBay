@@ -118,7 +118,8 @@ public struct EmulatorInstaller: @unchecked Sendable {
             try fileManager.createDirectory(at: targetDir, withIntermediateDirectories: true)
         }
 
-        let destinationAppURL = targetDir.appendingPathComponent(stagedAppURL.lastPathComponent, isDirectory: true)
+        let canonicalAppName = status.descriptor.appBundleNames.first ?? stagedAppURL.lastPathComponent
+        let destinationAppURL = targetDir.appendingPathComponent(canonicalAppName, isDirectory: true)
 
         // 4. Replace existing app safely using a temp backup
         var backupURL: URL?
@@ -234,6 +235,10 @@ public struct EmulatorInstaller: @unchecked Sendable {
 
     private func findAppBundle(in directory: URL, preferredNames: [String]) -> URL? {
         let lowerPreferred = Set(preferredNames.map { $0.lowercased() })
+        let basePrefixes = preferredNames.map {
+            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent.lowercased()
+        }.filter { !$0.isEmpty }
+
         guard let enumerator = fileManager.enumerator(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -242,6 +247,7 @@ public struct EmulatorInstaller: @unchecked Sendable {
             return nil
         }
 
+        var prefixMatch: URL?
         var fallback: URL?
         for case let itemURL as URL in enumerator {
             guard itemURL.pathExtension.lowercased() == "app" else { continue }
@@ -249,15 +255,20 @@ public struct EmulatorInstaller: @unchecked Sendable {
             guard fileManager.fileExists(atPath: itemURL.path, isDirectory: &isDir), isDir.boolValue else {
                 continue
             }
-            if lowerPreferred.contains(itemURL.lastPathComponent.lowercased()) {
+            let lowerName = itemURL.lastPathComponent.lowercased()
+            if lowerPreferred.contains(lowerName) {
                 return itemURL
+            }
+            let baseName = itemURL.deletingPathExtension().lastPathComponent.lowercased()
+            if prefixMatch == nil && basePrefixes.contains(where: { baseName.hasPrefix($0 + "-") || baseName.hasPrefix($0 + " ") || baseName.hasPrefix($0 + "_") }) {
+                prefixMatch = itemURL
             }
             if fallback == nil {
                 fallback = itemURL
             }
             enumerator.skipDescendants()
         }
-        return fallback
+        return prefixMatch ?? fallback
     }
 
     public static func parseDMGMountPoint(from plistData: Data) -> String? {

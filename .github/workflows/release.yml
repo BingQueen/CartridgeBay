@@ -199,13 +199,11 @@ jobs:
           ### 版本说明
 
           RetroMac \`${TAG_NAME}\` 更新亮点：
-          - **首次启动向导 & 默认 Portable 便携模式**：支持统一便携根目录（默认 \`~/RetroMac\`，自动创建 \`roms/\`、\`bios/\`、\`emulators/\`、\`saves/\`、\`es-de/\`），并支持 App 内置 \`BundledApps/\` 优先检测与打包脚本 \`packaging/bundle-apps.sh\`。
-          - **全自动一键安装全部模拟器**：ES-DE、Dolphin、PPSSPP 与全部 15 款独立模拟器均支持一键下载 DMG/压缩包、自动接受 DMG 许可协议、解压安装至 \`emulators/\` 并清除 quarantine 隔离属性；新增启动向导与模拟器中心「一键安装全部」批量安装与中止功能。
-          - **防 GitHub 限流自动回退**：模拟器版本检查遇到 GitHub API 403 限流时自动回退 Homebrew Cask CDN；应用内检查更新遇到 403 时自动回退 GitHub Releases Atom Feed。
-          - **一键开启全部云同步**：存档管理新增「一键开启全部云同步」按钮，批量将所有模拟器存档链接至 iCloud Drive / 自定义云盘目录。
-          - **刮削器语言偏好与合规完善**：刮削语言升级为「默认语言优先 / 英文优先 / 原版」（自动跟随当前界面/系统语言），新增 \`THIRD_PARTY_NOTICES.md\`，并清理全部 Swift 6 严格并发编译警告。
+          - **彻底解决 GitHub API 403 限流**：模拟器版本与下载检测新增第三层公开网页回退（\`releases.atom\` + \`expanded_assets\`），即使在共享代理下且无 Homebrew Cask（如 Vita3K）也能顺畅一键下载安装。
+          - **带版本号的模拟器包识别与自动规范命名**：修复如 \`PCSX2-v2.2.0.app\` 等带版本号后缀的 \`.app\` 检测不到的问题；一键安装时自动规范为标准包名（如 \`PCSX2.app\`），同时兼容识别已下载的带版本号包。
+          - **单主窗口体验优化**：主界面改为原生单窗口模式（\`Window\`），避免误开多个重复窗口导致状态同步干扰或弹窗冲突。
 
-          已通过 \`macos-15\` CI 单元测试与 Universal 构建校验，欢迎在 Issues 提交体验问题。
+          已通过 \`macos-15\` CI 全部单元测试与 Universal 构建校验，欢迎在 Issues 提交体验问题。
 
           ### 安装说明（未公证社区构建）
 
@@ -220,11 +218,9 @@ jobs:
           ### Release Notes (English)
 
           Highlights in RetroMac \`${TAG_NAME}\`:
-          - **First-Launch Setup Wizard & Default Portable Mode**: Unified portable root directory (defaults to \`~/RetroMac\`, auto-creating \`roms/\`, \`bios/\`, \`emulators/\`, \`saves/\`, and \`es-de/\`), prioritized detection for \`RetroMac.app/Contents/Resources/BundledApps/\`, plus the \`packaging/bundle-apps.sh\` helper script.
-          - **One-Click Automated Emulator Installation**: ES-DE, Dolphin, PPSSPP, and all 15 standalone emulators now support one-click DMG/archive download, automatic DMG SLA acceptance, extraction into \`emulators/\`, and quarantine removal—plus an **Install All** batch action with cancel support in both the Setup Wizard and Emulator Center.
-          - **Resilient Rate-Limit Fallbacks**: Automatic fallback to Homebrew Cask JSON CDN for emulator checks and GitHub Releases Atom feeds for in-app update checks when GitHub API returns HTTP 403/429.
-          - **One-Click Cloud Sync All**: Added an **Enable Cloud Sync for All** button in Save Manager to symlink all emulator save directories to iCloud Drive or a custom cloud folder in one click.
-          - **Scraper Language & Compliance**: Upgraded scraper language preference to **Default Language First / English First / Original** (dynamically following the active UI/system language), added \`THIRD_PARTY_NOTICES.md\`, and resolved all Swift 6 strict concurrency warnings.
+          - **Rate-Limit-Free GitHub Release Fallback**: Added a third-tier public web fallback (\`releases.atom\` + \`expanded_assets\`) for emulator checks and one-click installs, ensuring even non-Cask emulators like Vita3K install reliably under GitHub API 403 rate limits.
+          - **Versioned \`.app\` Bundle Detection & Canonical Naming**: Fixed detection of version-suffixed emulator bundles (e.g., \`PCSX2-v2.2.0.app\`) in both Emulator Manager and game launching, and normalized newly installed bundles to canonical names (e.g., \`PCSX2.app\`).
+          - **Single Main Window**: Switched the main scene to a native macOS single-window \`Window\` to prevent accidental duplicate windows and shared sheet/state conflicts.
 
           Verified on \`macos-15\` CI with all unit tests and Universal (\`arm64\` + \`x86_64\`) build checks passing.
 

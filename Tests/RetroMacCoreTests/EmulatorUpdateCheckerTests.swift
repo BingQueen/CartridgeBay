@@ -331,4 +331,75 @@ final class EmulatorUpdateCheckerTests: XCTestCase {
         )
         XCTAssertNil(status.checkError)
     }
+
+    func testInspectLocalDetectsVersionedAppBundleName() throws {
+        let fm = FileManager.default
+        let tempApps = fm.temporaryDirectory
+            .appendingPathComponent("retromac-versioned-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempApps) }
+
+        let versionedApp = tempApps.appendingPathComponent("PCSX2-v2.2.0.app/Contents", isDirectory: true)
+        try fm.createDirectory(at: versionedApp, withIntermediateDirectories: true)
+
+        let checker = EmulatorUpdateChecker(searchDirectories: [tempApps], fileManager: fm)
+        let pcsx2 = try XCTUnwrap(EmulatorCatalog.descriptor(id: "pcsx2"))
+        let status = checker.inspectLocal(descriptor: pcsx2)
+
+        XCTAssertEqual(
+            status.installedAppURL?.lastPathComponent,
+            "PCSX2-v2.2.0.app"
+        )
+    }
+
+    func testGitHub403FallsBackToPublicWebExpandedAssetsForVita3K() async throws {
+        let atomXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <title>continuous</title>
+            <link rel="alternate" type="text/html" href="https://github.com/Vita3K/Vita3K/releases/tag/continuous"/>
+          </entry>
+        </feed>
+        """
+        let expandedHTML = """
+        <ul>
+          <li><a href="/Vita3K/Vita3K/releases/download/continuous/macos-latest.dmg">macos-latest.dmg</a></li>
+          <li><a href="/Vita3K/Vita3K/releases/download/continuous/windows-latest.zip">windows-latest.zip</a></li>
+        </ul>
+        """
+
+        let transport = StubHTTPTransport { req in
+            let urlString = req.url!.absoluteString
+            if urlString.contains("api.github.com") {
+                return (
+                    Data("{\"message\":\"API rate limit exceeded\"}".utf8),
+                    HTTPURLResponse(url: req.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            if urlString.hasSuffix("/releases.atom") {
+                return (
+                    Data(atomXML.utf8),
+                    HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            XCTAssertTrue(urlString.contains("/releases/expanded_assets/continuous"))
+            return (
+                Data(expandedHTML.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+
+        let emptyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("retromac-vita3k-web-\(UUID().uuidString)", isDirectory: true)
+        let checker = EmulatorUpdateChecker(transport: transport, searchDirectories: [emptyDir])
+        let vita3k = try XCTUnwrap(EmulatorCatalog.descriptor(id: "vita3k"))
+        let status = await checker.checkStatus(for: vita3k)
+
+        XCTAssertEqual(status.latestVersion, "continuous")
+        XCTAssertEqual(
+            status.directDownloadURL?.absoluteString,
+            "https://github.com/Vita3K/Vita3K/releases/download/continuous/macos-latest.dmg"
+        )
+        XCTAssertNil(status.checkError)
+    }
 }

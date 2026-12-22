@@ -182,6 +182,18 @@ public struct EmulatorUpdateChecker: @unchecked Sendable {
                             localVersion: status.installedVersion,
                             remoteVersion: cask.version
                         )
+                    } else if let webRelease = try? await fetchGitHubReleaseViaWeb(owner: owner, repo: repo) {
+                        status.latestVersion = webRelease.tagName
+                        status.releasePageURL = webRelease.htmlURL
+                        status.directDownloadURL = Self.pickBestMacOSAsset(
+                            from: webRelease.assets,
+                            keywords: assetKeywords
+                        )
+                        status.updateState = Self.computeUpdateState(
+                            installedAppURL: status.installedAppURL,
+                            localVersion: status.installedVersion,
+                            remoteVersion: webRelease.tagName
+                        )
                     } else {
                         throw error
                     }
@@ -266,12 +278,43 @@ public struct EmulatorUpdateChecker: @unchecked Sendable {
     // MARK: - Local Bundle Inspection
 
     private func findInstalledApp(for descriptor: ManagedEmulatorDescriptor) -> URL? {
+        let basePrefixes = descriptor.appBundleNames.map {
+            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent.lowercased()
+        }.filter { !$0.isEmpty }
+
         for directory in searchDirectories {
+            // Exact bundle name match first
             for bundleName in descriptor.appBundleNames {
                 let candidate = directory.appendingPathComponent(bundleName, isDirectory: true)
                 var isDir: ObjCBool = false
                 if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDir), isDir.boolValue {
                     return candidate.standardizedFileURL
+                }
+            }
+
+            // Fallback: versioned bundle names such as `PCSX2-v2.2.0.app`
+            if let entries = try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                let versionedMatch = entries
+                    .filter { $0.pathExtension.lowercased() == "app" }
+                    .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedDescending }
+                    .first { url in
+                        var isDir: ObjCBool = false
+                        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+                            return false
+                        }
+                        let baseName = url.deletingPathExtension().lastPathComponent.lowercased()
+                        return basePrefixes.contains { prefix in
+                            baseName.hasPrefix(prefix + "-")
+                                || baseName.hasPrefix(prefix + " ")
+                                || baseName.hasPrefix(prefix + "_")
+                        }
+                    }
+                if let versionedMatch {
+                    return versionedMatch.standardizedFileURL
                 }
             }
         }
@@ -400,6 +443,66 @@ public struct EmulatorUpdateChecker: @unchecked Sendable {
         }
 
         return chosen
+    }
+
+    // MARK: - GitHub Public Web Fallback (Rate-Limit Free)
+
+    private func fetchGitHubReleaseViaWeb(owner: String, repo: String) async throws -> GitHubRelease {
+        guard let atomURL = URL(string: "https://github.com/\(owner)/\(repo)/releases.atom") else {
+            throw AppUpdateError.invalidResponse
+        }
+        var atomReq = URLRequest(url: atomURL)
+        atomReq.timeoutInterval = 15
+        atomReq.setValue("application/atom+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        atomReq.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+
+        let (atomData, atomResp) = try await transport.send(atomReq)
+        guard (200...299).contains(atomResp.statusCode),
+              let latest = AppUpdateChecker.parseLatestReleaseFromAtom(data: atomData) else {
+            throw AppUpdateError.httpError(atomResp.statusCode)
+        }
+
+        let encodedTag = latest.tagName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? latest.tagName
+        guard let assetsURL = URL(string: "https://github.com/\(owner)/\(repo)/releases/expanded_assets/\(encodedTag)") else {
+            throw AppUpdateError.invalidResponse
+        }
+        var assetsReq = URLRequest(url: assetsURL)
+        assetsReq.timeoutInterval = 15
+        assetsReq.setValue("text/html,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        assetsReq.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+
+        let (htmlData, htmlResp) = try await transport.send(assetsReq)
+        guard (200...299).contains(htmlResp.statusCode) else {
+            throw AppUpdateError.httpError(htmlResp.statusCode)
+        }
+
+        let assets = Self.parseExpandedAssetsHTML(data: htmlData)
+        return GitHubRelease(tagName: latest.tagName, htmlURL: latest.releaseURL, assets: assets)
+    }
+
+    static func parseExpandedAssetsHTML(data: Data) -> [GitHubAsset] {
+        guard let html = String(data: data, encoding: .utf8),
+              let regex = try? NSRegularExpression(pattern: #"href="(/[^"]+/releases/download/[^"]+)""#) else {
+            return []
+        }
+
+        let nsRange = NSRange(html.startIndex..<html.endIndex, in: html)
+        var assets: [GitHubAsset] = []
+        var seen: Set<String> = []
+        for match in regex.matches(in: html, range: nsRange) {
+            guard match.numberOfRanges > 1,
+                  let pathRange = Range(match.range(at: 1), in: html) else {
+                continue
+            }
+            let relativePath = String(html[pathRange])
+            guard seen.insert(relativePath).inserted,
+                  let fullURL = URL(string: "https://github.com" + relativePath) else {
+                continue
+            }
+            let filename = fullURL.lastPathComponent.removingPercentEncoding ?? fullURL.lastPathComponent
+            assets.append(GitHubAsset(name: filename, downloadURL: fullURL))
+        }
+        return assets
     }
 
     // MARK: - Homebrew Cask JSON API Parsing

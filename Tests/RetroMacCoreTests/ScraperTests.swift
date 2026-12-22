@@ -127,8 +127,7 @@ final class ScraperTests: XCTestCase {
         let provider = IGDBScraperProvider(transport: transport)
         let config = ScraperConfiguration(
             provider: .igdb,
-            igdbClientID: "cid",
-            igdbClientSecret: "csecret"
+            igdb: IGDBCredentials(clientID: "cid", clientSecret: "csecret")
         )
         let game = GameEntry(
             systemName: "snes",
@@ -182,11 +181,11 @@ final class ScraperTests: XCTestCase {
         }
 
         struct StubProvider: MetadataScraperProvider {
-            func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult {
+            func scrape(game _: GameEntry, config _: ScraperConfiguration) async throws -> ScrapedGameResult {
                 ScrapedGameResult(
                     name: "信号传说",
                     description: "像素动作游戏",
-                    genre: "动作",
+                    details: ScrapedDetails(genre: "动作"),
                     artwork: ScrapedArtworkURLs(coverURL: URL(string: "https://example.com/box.png"))
                 )
             }

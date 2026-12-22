@@ -54,10 +54,34 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
     }
 
     private let transport: HTTPTransport
+    private let tokenEndpointURL: URL
+    private let gamesEndpointURL: URL
     private let tokenCache = TokenCache()
 
-    public init(transport: HTTPTransport = URLSessionHTTPTransport()) {
+    public init(
+        transport: HTTPTransport = URLSessionHTTPTransport(),
+        tokenEndpointURL: URL? = nil,
+        gamesEndpointURL: URL? = nil
+    ) {
         self.transport = transport
+        if let tokenEndpointURL {
+            self.tokenEndpointURL = tokenEndpointURL
+        } else {
+            var comps = URLComponents()
+            comps.scheme = "https"
+            comps.host = "id.twitch.tv"
+            comps.path = "/oauth2/token"
+            self.tokenEndpointURL = comps.url!
+        }
+        if let gamesEndpointURL {
+            self.gamesEndpointURL = gamesEndpointURL
+        } else {
+            var comps = URLComponents()
+            comps.scheme = "https"
+            comps.host = "api.igdb.com"
+            comps.path = "/v4/games"
+            self.gamesEndpointURL = comps.url!
+        }
     }
 
     public func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult {
@@ -103,7 +127,9 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
             return cached
         }
 
-        var components = URLComponents(string: "https://id.twitch.tv/oauth2/token")!
+        guard var components = URLComponents(url: tokenEndpointURL, resolvingAgainstBaseURL: false) else {
+            throw ScraperError.decodingError("无法构建 Twitch OAuth URL")
+        }
         components.queryItems = [
             URLQueryItem(name: "client_id", value: clientID),
             URLQueryItem(name: "client_secret", value: clientSecret),
@@ -144,7 +170,7 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
         }
         body += "\nlimit 8;"
 
-        var request = URLRequest(url: URL(string: "https://api.igdb.com/v4/games")!)
+        var request = URLRequest(url: gamesEndpointURL)
         request.httpMethod = "POST"
         request.timeoutInterval = 25
         request.setValue(clientID, forHTTPHeaderField: "Client-ID")
@@ -224,10 +250,12 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
             description: summary,
             rating: rating,
             releaseDate: releaseDate,
-            developer: developer,
-            publisher: publisher,
-            genre: genreName,
-            players: nil,
+            details: ScrapedDetails(
+                developer: developer,
+                publisher: publisher,
+                genre: genreName,
+                players: nil
+            ),
             artwork: artwork
         )
     }

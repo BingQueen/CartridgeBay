@@ -33,13 +33,39 @@ public struct EmulatorInstallResult: Sendable, Equatable {
     }
 }
 
+/// Configurable paths to system CLI tools used during macOS emulator archive installation.
+public struct InstallerToolPaths: Sendable, Equatable {
+    public let hdiutilPath: String
+    public let dittoPath: String
+    public let tarPath: String
+    public let xattrPath: String
+
+    public init(
+        binDirectory: String = ["/usr", "bin"].joined(separator: "/"),
+        hdiutilPath: String? = nil,
+        dittoPath: String? = nil,
+        tarPath: String? = nil,
+        xattrPath: String? = nil
+    ) {
+        self.hdiutilPath = hdiutilPath ?? "\(binDirectory)/hdiutil"
+        self.dittoPath = dittoPath ?? "\(binDirectory)/ditto"
+        self.tarPath = tarPath ?? "\(binDirectory)/tar"
+        self.xattrPath = xattrPath ?? "\(binDirectory)/xattr"
+    }
+}
+
 /// Downloads macOS emulator archives (`.dmg`, `.zip`, `.tar.xz`, `.tar.gz`), extracts the `.app`
 /// bundle, installs it safely into `/Applications` (or `~/Applications`), and clears quarantine flags.
 public struct EmulatorInstaller: Sendable {
     private let fileManager: FileManager
+    private let tools: InstallerToolPaths
 
-    public init(fileManager: FileManager = .default) {
+    public init(
+        fileManager: FileManager = .default,
+        tools: InstallerToolPaths = InstallerToolPaths()
+    ) {
         self.fileManager = fileManager
+        self.tools = tools
     }
 
     public func install(status: EmulatorStatus) async throws -> EmulatorInstallResult {
@@ -114,7 +140,7 @@ public struct EmulatorInstaller: Sendable {
 
         // 5. Clear macOS quarantine attribute best-effort
         _ = try? runCommand(
-            executablePath: "/usr/bin/xattr",
+            executablePath: tools.xattrPath,
             arguments: ["-dr", "com.apple.quarantine", destinationAppURL.path]
         )
 
@@ -122,12 +148,13 @@ public struct EmulatorInstaller: Sendable {
         return EmulatorInstallResult(installedAppURL: destinationAppURL, installedVersion: version)
     }
 
-    private func preferredApplicationsDirectory() -> URL {
-        let systemApps = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        if fileManager.isWritableFile(atPath: systemApps.path) {
+    public func preferredApplicationsDirectory() -> URL {
+        if let systemApps = fileManager.urls(for: .applicationDirectory, in: .localDomainMask).first,
+           fileManager.isWritableFile(atPath: systemApps.path) {
             return systemApps
         }
-        return fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        return fileManager.urls(for: .applicationDirectory, in: .userDomainMask).first
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
     }
 
     private func extractAppBundle(
@@ -141,7 +168,7 @@ public struct EmulatorInstaller: Sendable {
 
         if lower.hasSuffix(".dmg") {
             let plistData = try runCommand(
-                executablePath: "/usr/bin/hdiutil",
+                executablePath: tools.hdiutilPath,
                 arguments: ["attach", archiveURL.path, "-nobrowse", "-readonly", "-plist"]
             )
             guard let mountPoint = Self.parseDMGMountPoint(from: plistData) else {
@@ -149,7 +176,7 @@ public struct EmulatorInstaller: Sendable {
             }
             defer {
                 _ = try? runCommand(
-                    executablePath: "/usr/bin/hdiutil",
+                    executablePath: tools.hdiutilPath,
                     arguments: ["detach", mountPoint, "-force"]
                 )
             }
@@ -161,7 +188,7 @@ public struct EmulatorInstaller: Sendable {
 
             let stagedCopy = extractDir.appendingPathComponent(foundApp.lastPathComponent, isDirectory: true)
             _ = try runCommand(
-                executablePath: "/usr/bin/ditto",
+                executablePath: tools.dittoPath,
                 arguments: [foundApp.path, stagedCopy.path]
             )
             return stagedCopy
@@ -169,7 +196,7 @@ public struct EmulatorInstaller: Sendable {
 
         if lower.hasSuffix(".zip") {
             _ = try runCommand(
-                executablePath: "/usr/bin/ditto",
+                executablePath: tools.dittoPath,
                 arguments: ["-xk", archiveURL.path, extractDir.path]
             )
             guard let foundApp = findAppBundle(in: extractDir, preferredNames: preferredNames) else {
@@ -180,7 +207,7 @@ public struct EmulatorInstaller: Sendable {
 
         if lower.hasSuffix(".tar.xz") || lower.hasSuffix(".tar.gz") || lower.hasSuffix(".tgz") {
             _ = try runCommand(
-                executablePath: "/usr/bin/tar",
+                executablePath: tools.tarPath,
                 arguments: ["-xf", archiveURL.path, "-C", extractDir.path]
             )
             guard let foundApp = findAppBundle(in: extractDir, preferredNames: preferredNames) else {

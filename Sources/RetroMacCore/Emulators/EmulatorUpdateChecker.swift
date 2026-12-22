@@ -22,20 +22,17 @@ public struct EmulatorStatus: Sendable, Equatable, Identifiable {
         descriptor: ManagedEmulatorDescriptor,
         installedAppURL: URL? = nil,
         installedVersion: String? = nil,
-        latestVersion: String? = nil,
-        directDownloadURL: URL? = nil,
         releasePageURL: URL? = nil,
-        updateState: EmulatorUpdateState = .notInstalled,
-        checkError: String? = nil
+        updateState: EmulatorUpdateState = .notInstalled
     ) {
         self.descriptor = descriptor
         self.installedAppURL = installedAppURL
         self.installedVersion = installedVersion
-        self.latestVersion = latestVersion
-        self.directDownloadURL = directDownloadURL
+        self.latestVersion = nil
+        self.directDownloadURL = nil
         self.releasePageURL = releasePageURL ?? descriptor.homepageURL
         self.updateState = updateState
-        self.checkError = checkError
+        self.checkError = nil
     }
 }
 
@@ -99,10 +96,9 @@ public struct EmulatorUpdateChecker: Sendable {
         if let searchDirectories {
             self.searchDirectories = searchDirectories
         } else {
-            self.searchDirectories = [
-                URL(fileURLWithPath: "/Applications", isDirectory: true),
-                fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
-            ]
+            let localApps = fileManager.urls(for: .applicationDirectory, in: .localDomainMask)
+            let userApps = fileManager.urls(for: .applicationDirectory, in: .userDomainMask)
+            self.searchDirectories = localApps + userApps
         }
         self.fileManager = fileManager
     }

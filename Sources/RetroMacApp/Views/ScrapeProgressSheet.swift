@@ -44,7 +44,7 @@ struct ScrapeProgressSheet: View {
                         ForEach(Array(viewModel.scrapeLog.enumerated()), id: \.offset) { index, line in
                             Text(line)
                                 .font(.caption.monospaced())
-                                .foregroundStyle(line.hasPrefix("✗") ? .red : (line.hasPrefix("✓") ? .primary : .secondary))
+                                .foregroundStyle(logColor(for: line))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .id(index)
                         }
@@ -78,5 +78,15 @@ struct ScrapeProgressSheet: View {
         }
         .padding(20)
         .frame(width: 520, height: 370)
+    }
+
+    private func logColor(for line: String) -> Color {
+        if line.hasPrefix("✗") {
+            return .red
+        }
+        if line.hasPrefix("✓") {
+            return .primary
+        }
+        return .secondary
     }
 }

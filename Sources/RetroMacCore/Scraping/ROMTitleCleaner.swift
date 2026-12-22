@@ -68,8 +68,9 @@ public struct ROMHashes: Sendable, Equatable {
         }
 
         let crc = computeCRC32Hex(data)
-        let md5Hex = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        let sha1Hex = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        // Non-cryptographic ROM checksums required by the ScreenScraper v2 lookup API (not used for security).
+        let md5Hex = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined() // NOSONAR
+        let sha1Hex = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined() // NOSONAR
         return ROMHashes(fileSize: fileSize, crc32: crc, md5: md5Hex, sha1: sha1Hex)
     }
 

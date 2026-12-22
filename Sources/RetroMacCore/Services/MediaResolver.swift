@@ -11,6 +11,29 @@ public enum MediaKind: String, Sendable, CaseIterable {
     case fanart
 }
 
+/// Destination descriptor specifying where a media asset should be stored in ES-DE's layout.
+public struct MediaSaveTarget: Sendable, Equatable {
+    public let mediaDirectory: URL
+    public let systemName: String
+    public let relativePath: String
+    public let kind: MediaKind
+    public let fileExtension: String
+
+    public init(
+        mediaDirectory: URL,
+        systemName: String,
+        relativePath: String,
+        kind: MediaKind,
+        fileExtension: String
+    ) {
+        self.mediaDirectory = mediaDirectory
+        self.systemName = systemName
+        self.relativePath = relativePath
+        self.kind = kind
+        self.fileExtension = fileExtension
+    }
+}
+
 /// Resolves and persists ES-DE `downloaded_media/<system>/` artwork URLs for a game.
 public enum MediaResolver {
     public static let supportedImageExtensions = [".png", ".jpg", ".jpeg", ".webp"]
@@ -48,19 +71,13 @@ public enum MediaResolver {
     }
 
     /// Returns the canonical ES-DE destination URL for a media asset of the given kind and extension.
-    public static func targetMediaURL(
-        mediaDirectory: URL,
-        systemName: String,
-        relativePath: String,
-        kind: MediaKind,
-        fileExtension: String
-    ) -> URL {
-        let normalizedRelative = GamelistStore.normalizeGamelistPath(relativePath)
+    public static func targetMediaURL(for target: MediaSaveTarget) -> URL {
+        let normalizedRelative = GamelistStore.normalizeGamelistPath(target.relativePath)
         let baseRelativePath = stripExtension(from: normalizedRelative)
-        let cleanExt = normalizeExtension(fileExtension)
-        return mediaDirectory
-            .appendingPathComponent(systemName, isDirectory: true)
-            .appendingPathComponent(kind.rawValue, isDirectory: true)
+        let cleanExt = normalizeExtension(target.fileExtension)
+        return target.mediaDirectory
+            .appendingPathComponent(target.systemName, isDirectory: true)
+            .appendingPathComponent(target.kind.rawValue, isDirectory: true)
             .appendingPathComponent(baseRelativePath + cleanExt, isDirectory: false)
     }
 
@@ -70,27 +87,17 @@ public enum MediaResolver {
     @discardableResult
     public static func saveMediaData(
         _ data: Data,
-        mediaDirectory: URL,
-        systemName: String,
-        relativePath: String,
-        kind: MediaKind,
-        fileExtension: String,
+        to target: MediaSaveTarget,
         overwrite: Bool = true,
         fileManager: FileManager = .default
     ) throws -> URL {
-        let destination = targetMediaURL(
-            mediaDirectory: mediaDirectory,
-            systemName: systemName,
-            relativePath: relativePath,
-            kind: kind,
-            fileExtension: fileExtension
-        )
+        let destination = targetMediaURL(for: target)
 
-        let normalizedRelative = GamelistStore.normalizeGamelistPath(relativePath)
+        let normalizedRelative = GamelistStore.normalizeGamelistPath(target.relativePath)
         let baseRelativePath = stripExtension(from: normalizedRelative)
-        let kindFolder = mediaDirectory
-            .appendingPathComponent(systemName, isDirectory: true)
-            .appendingPathComponent(kind.rawValue, isDirectory: true)
+        let kindFolder = target.mediaDirectory
+            .appendingPathComponent(target.systemName, isDirectory: true)
+            .appendingPathComponent(target.kind.rawValue, isDirectory: true)
 
         if !overwrite {
             for ext in supportedImageExtensions {

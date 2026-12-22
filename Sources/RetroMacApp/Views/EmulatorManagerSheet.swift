@@ -110,7 +110,7 @@ struct EmulatorManagerSheet: View {
     private var installersTab: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("安装目标：\(FileManager.default.isWritableFile(atPath: "/Applications") ? "/Applications" : "~/Applications")")
+                Text("安装目标：\(EmulatorInstaller().preferredApplicationsDirectory().path)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()

@@ -32,9 +32,22 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
     ]
 
     private let transport: HTTPTransport
+    private let endpointURL: URL
 
-    public init(transport: HTTPTransport = URLSessionHTTPTransport()) {
+    public init(
+        transport: HTTPTransport = URLSessionHTTPTransport(),
+        endpointURL: URL? = nil
+    ) {
         self.transport = transport
+        if let endpointURL {
+            self.endpointURL = endpointURL
+        } else {
+            var comps = URLComponents()
+            comps.scheme = "https"
+            comps.host = "api.screenscraper.fr"
+            comps.path = "/api2/jeuInfos.php"
+            self.endpointURL = comps.url!
+        }
     }
 
     public func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult {
@@ -49,7 +62,9 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
             throw ScraperError.unsupportedSystem(game.systemName)
         }
 
-        var components = URLComponents(string: "https://api.screenscraper.fr/api2/jeuInfos.php")!
+        guard var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false) else {
+            throw ScraperError.decodingError("无法构建 ScreenScraper 请求 URL")
+        }
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "devid", value: devID),
             URLQueryItem(name: "devpassword", value: devPassword),
@@ -155,10 +170,12 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
             description: description,
             rating: rating,
             releaseDate: releaseDate,
-            developer: developer,
-            publisher: publisher,
-            genre: genre,
-            players: players,
+            details: ScrapedDetails(
+                developer: developer,
+                publisher: publisher,
+                genre: genre,
+                players: players
+            ),
             artwork: artwork
         )
     }

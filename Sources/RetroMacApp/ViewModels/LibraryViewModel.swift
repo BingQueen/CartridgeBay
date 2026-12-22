@@ -497,13 +497,16 @@ final class LibraryViewModel {
                 do {
                     let imageData = try Data(contentsOf: newCoverImageURL)
                     let ext = newCoverImageURL.pathExtension.isEmpty ? "png" : newCoverImageURL.pathExtension
-                    let destination = try MediaResolver.saveMediaData(
-                        imageData,
+                    let target = MediaSaveTarget(
                         mediaDirectory: paths.mediaDirectory,
                         systemName: game.systemName,
                         relativePath: game.relativePath,
                         kind: .covers,
-                        fileExtension: ext,
+                        fileExtension: ext
+                    )
+                    let destination = try MediaResolver.saveMediaData(
+                        imageData,
+                        to: target,
                         overwrite: true
                     )
                     if let oldCover = game.media.coverURL {

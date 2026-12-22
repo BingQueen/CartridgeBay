@@ -60,13 +60,16 @@ public struct GameScraperService {
             guard let (imageData, ext) = await downloadImage(from: remoteURL) else {
                 continue
             }
-            let savedURL = try? MediaResolver.saveMediaData(
-                imageData,
+            let target = MediaSaveTarget(
                 mediaDirectory: paths.mediaDirectory,
                 systemName: game.systemName,
                 relativePath: game.relativePath,
                 kind: kind,
-                fileExtension: ext,
+                fileExtension: ext
+            )
+            let savedURL = try? MediaResolver.saveMediaData(
+                imageData,
+                to: target,
                 overwrite: config.overwriteExistingMedia,
                 fileManager: fileManager
             )

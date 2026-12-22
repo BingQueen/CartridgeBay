@@ -35,6 +35,37 @@ public enum ScraperLanguagePreference: String, Sendable, Codable, CaseIterable, 
     }
 }
 
+/// Grouped Twitch / IGDB API credentials.
+public struct IGDBCredentials: Sendable, Equatable {
+    public var clientID: String
+    public var clientSecret: String
+
+    public init(clientID: String = "", clientSecret: String = "") {
+        self.clientID = clientID
+        self.clientSecret = clientSecret
+    }
+}
+
+/// Grouped ScreenScraper API credentials.
+public struct ScreenScraperCredentials: Sendable, Equatable {
+    public var devID: String
+    public var devPassword: String
+    public var username: String
+    public var password: String
+
+    public init(
+        devID: String = "",
+        devPassword: String = "",
+        username: String = "",
+        password: String = ""
+    ) {
+        self.devID = devID
+        self.devPassword = devPassword
+        self.username = username
+        self.password = password
+    }
+}
+
 /// Persistent scraper settings stored at `~/Library/Application Support/RetroMac/scraper_config.json` (0600).
 public struct ScraperConfiguration: Sendable, Codable, Equatable {
     public var provider: ScraperProviderKind
@@ -55,23 +86,19 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
         languagePreference: ScraperLanguagePreference = .chineseFirst,
         overwriteExistingMedia: Bool = false,
         overwriteExistingMetadata: Bool = false,
-        igdbClientID: String = "",
-        igdbClientSecret: String = "",
-        screenScraperDevID: String = "",
-        screenScraperDevPassword: String = "",
-        screenScraperUsername: String = "",
-        screenScraperPassword: String = ""
+        igdb: IGDBCredentials = IGDBCredentials(),
+        screenScraper: ScreenScraperCredentials = ScreenScraperCredentials()
     ) {
         self.provider = provider
         self.languagePreference = languagePreference
         self.overwriteExistingMedia = overwriteExistingMedia
         self.overwriteExistingMetadata = overwriteExistingMetadata
-        self.igdbClientID = igdbClientID
-        self.igdbClientSecret = igdbClientSecret
-        self.screenScraperDevID = screenScraperDevID
-        self.screenScraperDevPassword = screenScraperDevPassword
-        self.screenScraperUsername = screenScraperUsername
-        self.screenScraperPassword = screenScraperPassword
+        self.igdbClientID = igdb.clientID
+        self.igdbClientSecret = igdb.clientSecret
+        self.screenScraperDevID = screenScraper.devID
+        self.screenScraperDevPassword = screenScraper.devPassword
+        self.screenScraperUsername = screenScraper.username
+        self.screenScraperPassword = screenScraper.password
     }
 
     public static func defaultConfigURL(
@@ -138,6 +165,25 @@ public struct ScrapedArtworkURLs: Sendable, Equatable {
     }
 }
 
+public struct ScrapedDetails: Sendable, Equatable {
+    public var developer: String?
+    public var publisher: String?
+    public var genre: String?
+    public var players: String?
+
+    public init(
+        developer: String? = nil,
+        publisher: String? = nil,
+        genre: String? = nil,
+        players: String? = nil
+    ) {
+        self.developer = developer
+        self.publisher = publisher
+        self.genre = genre
+        self.players = players
+    }
+}
+
 public struct ScrapedGameResult: Sendable, Equatable {
     public var name: String?
     public var description: String?
@@ -154,20 +200,17 @@ public struct ScrapedGameResult: Sendable, Equatable {
         description: String? = nil,
         rating: Double? = nil,
         releaseDate: Date? = nil,
-        developer: String? = nil,
-        publisher: String? = nil,
-        genre: String? = nil,
-        players: String? = nil,
+        details: ScrapedDetails = ScrapedDetails(),
         artwork: ScrapedArtworkURLs = ScrapedArtworkURLs()
     ) {
         self.name = name
         self.description = description
         self.rating = rating
         self.releaseDate = releaseDate
-        self.developer = developer
-        self.publisher = publisher
-        self.genre = genre
-        self.players = players
+        self.developer = details.developer
+        self.publisher = details.publisher
+        self.genre = details.genre
+        self.players = details.players
         self.artwork = artwork
     }
 }

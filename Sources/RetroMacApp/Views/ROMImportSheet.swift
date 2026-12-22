@@ -35,7 +35,8 @@ struct ROMImportSheet: View {
             Divider()
 
             List {
-                ForEach($items) { $item in
+                ForEach(items.indices, id: \.self) { index in
+                    let item = items[index]
                     HStack(alignment: .center, spacing: 12) {
                         badge(for: item.classification)
 
@@ -62,9 +63,9 @@ struct ROMImportSheet: View {
                         Spacer()
 
                         Picker("目标机种", selection: Binding(
-                            get: { item.selectedSystemName ?? "" },
+                            get: { items[index].selectedSystemName ?? "" },
                             set: { newValue in
-                                item.selectedSystemName = newValue.isEmpty ? nil : newValue
+                                items[index].selectedSystemName = newValue.isEmpty ? nil : newValue
                             }
                         )) {
                             Text("跳过").tag("")

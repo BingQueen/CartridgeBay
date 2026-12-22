@@ -106,7 +106,7 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: Homebrew Cask (once tap repo is published)
+### Option 1: Homebrew Cask (Recommended)
 
 ```bash
 brew install --cask BingQueen/tap/retromac

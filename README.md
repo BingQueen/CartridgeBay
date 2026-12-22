@@ -106,7 +106,7 @@ flowchart LR
 
 ## 快速开始
 
-### 方式一：Homebrew Cask 安装（推荐，需配置 Tap 后使用）
+### 方式一：Homebrew Cask 安装（推荐）
 
 ```bash
 brew install --cask BingQueen/tap/retromac

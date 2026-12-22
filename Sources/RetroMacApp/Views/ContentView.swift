@@ -1,3 +1,4 @@
+import AppKit
 import RetroMacCore
 import SwiftUI
 
@@ -12,9 +13,13 @@ struct ContentView: View {
                 if viewModel.isESDERunning {
                     esdeLockBanner
                 }
+                if let update = viewModel.availableAppUpdate {
+                    appUpdateBanner(update)
+                }
                 CoverWallView(viewModel: viewModel)
             }
             .animation(.easeInOut(duration: 0.2), value: viewModel.isESDERunning)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.availableAppUpdate != nil)
             .navigationTitle(viewModel.currentTitle)
             .navigationSubtitle("\(viewModel.filteredGames.count) 款游戏")
             .searchable(text: $viewModel.searchText, prompt: "搜索游戏、类型或开发商")
@@ -38,6 +43,9 @@ struct ContentView: View {
         .sheet(isPresented: $viewModel.isEmulatorManagerPresented) {
             EmulatorManagerSheet(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.isSaveManagerPresented) {
+            SaveManagerSheet(viewModel: viewModel)
+        }
         .alert(
             "RetroMac",
             isPresented: Binding(
@@ -55,6 +63,35 @@ struct ContentView: View {
         }
         .task {
             await viewModel.loadLibrary()
+            if viewModel.autoCheckAppUpdates {
+                await viewModel.checkForAppUpdates(userInitiated: false)
+            }
+        }
+    }
+
+    private func appUpdateBanner(_ release: AppReleaseInfo) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            Text("发现 RetroMac 新版本 \(release.tagName)（当前 \(viewModel.currentAppVersion)）")
+                .font(.callout)
+            Spacer()
+            Button("前往下载") {
+                NSWorkspace.shared.open(release.dmgDownloadURL ?? release.releaseURL)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            Button("忽略") {
+                viewModel.dismissAppUpdateBanner()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Color.accentColor.opacity(0.12))
+        .overlay(alignment: .bottom) {
+            Divider()
         }
     }
 
@@ -98,6 +135,13 @@ struct ContentView: View {
                 Label("模拟器", systemImage: "cpu")
             }
             .help("打开模拟器安装、更新与画质配置中心 (⌘⇧E)")
+
+            Button {
+                viewModel.openSaveManager()
+            } label: {
+                Label("存档", systemImage: "externaldrive.badge.icloud")
+            }
+            .help("集中管理存档快照与 iCloud 同步 (⌘⇧V)")
 
             if !viewModel.availableGenres.isEmpty {
                 Menu {

@@ -63,6 +63,22 @@ private struct GeneralSettingsTab: View {
                 )
             }
 
+            Section("应用更新") {
+                Toggle("启动时自动检查 RetroMac 更新", isOn: $viewModel.autoCheckAppUpdates)
+                HStack {
+                    Text("当前版本：\(viewModel.currentAppVersion)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(viewModel.isCheckingAppUpdate ? "检查中…" : "立即检查更新") {
+                        Task {
+                            await viewModel.checkForAppUpdates(userInitiated: true)
+                        }
+                    }
+                    .disabled(viewModel.isCheckingAppUpdate)
+                }
+            }
+
             Section {
                 HStack {
                     Button("恢复自动检测") {

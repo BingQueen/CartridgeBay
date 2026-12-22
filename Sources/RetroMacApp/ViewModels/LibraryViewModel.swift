@@ -55,6 +55,8 @@ final class LibraryViewModel {
         static let esdeAppPath = "retromac.paths.esdeApp"
         static let coverScale = "retromac.ui.coverScale"
         static let sortOrder = "retromac.ui.sortOrder"
+        static let autoCheckUpdates = "retromac.updates.autoCheck"
+        static let saveCloudRoot = "retromac.saves.cloudRootOverride"
     }
 
     // Configuration overrides (empty string = auto-detect from ES-DE)
@@ -137,8 +139,29 @@ final class LibraryViewModel {
     var emulatorPresetProfile: EmulatorPresetProfile
     var configSyncRevision: Int = 0
 
+    // V4: Keyboard / gamepad navigation, app updates & save cloud sync
+    var coverGridColumnCount: Int = 4
+    var availableAppUpdate: AppReleaseInfo?
+    var isCheckingAppUpdate: Bool = false
+    var autoCheckAppUpdates: Bool {
+        didSet {
+            UserDefaults.standard.set(autoCheckAppUpdates, forKey: DefaultsKey.autoCheckUpdates)
+        }
+    }
+    var isSaveManagerPresented: Bool = false
+    var saveCloudRootOverride: String {
+        didSet {
+            UserDefaults.standard.set(saveCloudRootOverride, forKey: DefaultsKey.saveCloudRoot)
+            if isSaveManagerPresented {
+                refreshSaveStatuses()
+            }
+        }
+    }
+    var saveStatuses: [SaveLocationStatus] = []
+
     let processMonitor: ESDEProcessMonitor
     let launchService: GameLaunchService
+    let gamepadService: GamepadNavigationService
 
     var isESDERunning: Bool {
         processMonitor.isESDERunning
@@ -171,8 +194,45 @@ final class LibraryViewModel {
         self.scraperConfig = ScraperConfiguration.load()
         self.emulatorPresetProfile = EmulatorPresetProfile.load()
 
+        if defaults.object(forKey: DefaultsKey.autoCheckUpdates) == nil {
+            self.autoCheckAppUpdates = true
+        } else {
+            self.autoCheckAppUpdates = defaults.bool(forKey: DefaultsKey.autoCheckUpdates)
+        }
+        self.saveCloudRootOverride = defaults.string(forKey: DefaultsKey.saveCloudRoot) ?? ""
+
         self.processMonitor = ESDEProcessMonitor()
         self.launchService = GameLaunchService()
+        self.gamepadService = GamepadNavigationService()
+
+        self.gamepadService.shouldAcceptInput = { [weak self] in
+            guard let self else { return false }
+            return !self.isESDERunning
+                && !self.launchService.isLaunchingOrRunning
+                && !self.isImportSheetPresented
+                && self.editingGame == nil
+                && !self.isScrapeSheetPresented
+                && !self.isEmulatorManagerPresented
+                && !self.isSaveManagerPresented
+        }
+        self.gamepadService.onNavigate = { [weak self] direction in
+            self?.navigateSelection(direction)
+        }
+        self.gamepadService.onConfirm = { [weak self] in
+            self?.launchSelectedGame()
+        }
+        self.gamepadService.onToggleFavorite = { [weak self] in
+            self?.toggleFavoriteSelectedGame()
+        }
+        self.gamepadService.onPreviousFilter = { [weak self] in
+            self?.cycleSidebarFilter(delta: -1)
+        }
+        self.gamepadService.onNextFilter = { [weak self] in
+            self?.cycleSidebarFilter(delta: 1)
+        }
+        self.gamepadService.onLaunchBigPicture = { [weak self] in
+            self?.launchBigPicture()
+        }
 
         self.processMonitor.onESDETerminated = { [weak self] in
             self?.reloadGamelistsAfterESDEExit()
@@ -796,6 +856,166 @@ final class LibraryViewModel {
         romsPathOverride = ""
         mediaPathOverride = ""
         esdeAppPathOverride = ""
+    }
+
+    // MARK: - V4: Keyboard / Gamepad Navigation, App Updates & Save Sync
+
+    var currentAppVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
+    }
+
+    var effectiveSaveCloudRoot: URL {
+        let trimmed = saveCloudRootOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return ESDEPaths.expandTilde(in: trimmed)
+        }
+        return SaveSyncService.defaultICloudRoot()
+    }
+
+    func navigateSelection(_ direction: NavigationDirection) {
+        let list = filteredGames
+        guard !list.isEmpty else { return }
+
+        guard let currentID = selectedGameID,
+              let currentIndex = list.firstIndex(where: { $0.id == currentID }) else {
+            selectedGameID = list.first?.id
+            return
+        }
+
+        let cols = max(1, coverGridColumnCount)
+        let targetIndex: Int
+        switch direction {
+        case .left:
+            targetIndex = max(0, currentIndex - 1)
+        case .right:
+            targetIndex = min(list.count - 1, currentIndex + 1)
+        case .up:
+            targetIndex = max(0, currentIndex - cols)
+        case .down:
+            targetIndex = min(list.count - 1, currentIndex + cols)
+        }
+        selectedGameID = list[targetIndex].id
+    }
+
+    func launchSelectedGame() {
+        guard let game = selectedGame ?? filteredGames.first else { return }
+        selectedGameID = game.id
+        launchGame(game)
+    }
+
+    func toggleFavoriteSelectedGame() {
+        guard let game = selectedGame else { return }
+        toggleFavorite(for: game)
+    }
+
+    func cycleSidebarFilter(delta: Int) {
+        var filters: [SidebarFilter] = [.allGames, .favorites, .recentlyPlayed]
+        filters.append(contentsOf: systemsWithGames.map { .system($0.name) })
+        guard !filters.isEmpty else { return }
+
+        let currentIndex = filters.firstIndex(of: selectedFilter) ?? 0
+        let count = filters.count
+        let nextIndex = (currentIndex + delta % count + count) % count
+        selectedFilter = filters[nextIndex]
+        selectedGameID = filteredGames.first?.id
+    }
+
+    func checkForAppUpdates(userInitiated: Bool) async {
+        guard !isCheckingAppUpdate else { return }
+        isCheckingAppUpdate = true
+        let version = currentAppVersion
+
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                try await AppUpdateChecker().checkForUpdate(currentVersion: version)
+            }.value
+            isCheckingAppUpdate = false
+
+            switch result {
+            case .updateAvailable(_, let release):
+                availableAppUpdate = release
+                statusMessage = "发现新版本 \(release.tagName)"
+            case .upToDate:
+                availableAppUpdate = nil
+                if userInitiated {
+                    alertMessage = "当前 RetroMac \(version) 已是最新版本。"
+                }
+            }
+        } catch {
+            isCheckingAppUpdate = false
+            if userInitiated {
+                alertMessage = "检查更新失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    func dismissAppUpdateBanner() {
+        availableAppUpdate = nil
+    }
+
+    func openSaveManager() {
+        refreshSaveStatuses()
+        isSaveManagerPresented = true
+        if let mainWindow = NSApp.windows.first(where: { $0.title == "RetroMac" }) {
+            mainWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
+    func refreshSaveStatuses() {
+        let service = SaveSyncService()
+        saveStatuses = service.inspectAll(cloudRoot: effectiveSaveCloudRoot)
+    }
+
+    func enableCloudSync(for status: SaveLocationStatus) {
+        do {
+            try SaveSyncService().enableCloudSymlink(for: status.location, cloudRoot: effectiveSaveCloudRoot)
+            refreshSaveStatuses()
+            statusMessage = "已为 \(status.location.emulatorName)（\(status.location.categoryTitle)）开启云同步"
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    func disableCloudSync(for status: SaveLocationStatus) {
+        do {
+            try SaveSyncService().disableCloudSymlink(for: status.location)
+            refreshSaveStatuses()
+            statusMessage = "已解除 \(status.location.emulatorName) 云同步并恢复本地副本"
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    func backupAllSaves() {
+        let panel = NSOpenPanel()
+        panel.title = "选择存档快照备份目标目录"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destRoot = panel.url else { return }
+
+        do {
+            let snapshotURL = try SaveSyncService().backupSnapshot(destinationRoot: destRoot)
+            statusMessage = "已完成存档快照备份：\(snapshotURL.lastPathComponent)"
+            NSWorkspace.shared.activateFileViewerSelecting([snapshotURL])
+        } catch {
+            alertMessage = "存档备份失败：\(error.localizedDescription)"
+        }
+    }
+
+    func revealSaveFolder(_ status: SaveLocationStatus) {
+        let target: URL
+        switch status.state {
+        case .linkedToCloud(let cloudTarget, _, _):
+            target = cloudTarget
+        case .localOnly:
+            target = status.localURL
+        case .missingLocal:
+            target = status.localURL.deletingLastPathComponent()
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([target])
     }
 
     // MARK: - Helpers

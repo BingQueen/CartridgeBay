@@ -51,11 +51,14 @@ flowchart LR
 
 ---
 
-## 核心功能（V1 + V2 + V3）
+## 核心功能（V1 – V4）
 
-- **OpenEmu 风格原生封面墙**
+- **OpenEmu 风格原生封面墙（含键盘 & 手柄操控）**
   - 侧边栏按「全部游戏 / 我的收藏 / 最近游玩 / 机种」浏览，工具栏支持**分类筛选、实时搜索、多种排序、封面缩放**与右侧 `.inspector` 详情栏。
+  - 支持**键盘方向键**游走封面 + `Return` 启动；连接手柄后（Apple `GameController`）自动支持**十字键/左摇杆选封面、`A` 启动、`Y` 收藏、`L/R` 切分类、`Home` 一键切 ES-DE 大屏**。
   - 内置**演示模式**（12 款虚构原创示例条目，零受版权保护的第三方素材），空库也能一键体验。
+- **应用内检查更新**
+  - 启动时静默检查 GitHub Releases 最新版本（可在设置中关闭），有更新时顶部弹出非打扰横幅并支持直链下载。
 - **ES-DE 大屏无缝联动与启动胶水层**
   - 解析 `%EMULATOR_*%`、`%CORE_*%`、`%ROM%`、`%STARTDIR%=%EMUDIR%` 等占位符（自动剥离 `%INJECT%=...` 等控制指令），通过 `Foundation.Process` 静默唤起外部模拟器。
   - 模拟器退出后自动记录游玩次数、累计时长与最近游玩时间。
@@ -70,6 +73,8 @@ flowchart LR
 - **模拟器与配置中心（RetroBat 模式）**
   - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
   - 安全预览并无损同步全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
+- **存档集中管理与 iCloud 云同步**
+  - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP 等 7 处存档目录，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
 
 ---
 
@@ -89,7 +94,15 @@ flowchart LR
 
 ## 快速开始
 
-### 方式一：下载预编译 Universal DMG
+### 方式一：Homebrew Cask 安装（推荐，需配置 Tap 后使用）
+
+```bash
+brew install --cask BingQueen/tap/retromac
+```
+
+> Release 流水线会自动生成带 SHA-256 校验值的 `retromac.rb` 并附在每次 Release 附件中；模板见 [`packaging/homebrew/retromac.rb`](packaging/homebrew/retromac.rb)。
+
+### 方式二：下载预编译 Universal DMG
 
 1. 前往 [Releases](https://github.com/BingQueen/RetroMac/releases) 或最新 [Actions 构建](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) 下载 `RetroMac-*.dmg`（支持 Apple Silicon `arm64` 与 Intel `x86_64`，要求 **macOS 14.0+**）。
 2. 将 `RetroMac.app` 拖入 `/Applications`。
@@ -99,7 +112,7 @@ flowchart LR
 xattr -cr /Applications/RetroMac.app
 ```
 
-### 方式二：在 macOS 本地源码编译
+### 方式三：在 macOS 本地源码编译
 
 ```bash
 # 运行核心库单元测试（SwiftPM）
@@ -128,8 +141,10 @@ open RetroMac.xcodeproj
 | `⌘R` | 重新扫描 ROM 与 `gamelist.xml` |
 | `⌘⇧S` | 批量刮削当前视图缺失封面 |
 | `⌘⇧E` | 打开模拟器与配置中心 |
+| `⌘⇧V` | 打开存档管理与 iCloud 云同步 |
 | `⌘⇧B` | 隐藏桌面端并进入 ES-DE 大屏模式 |
 | `⌘⌥I` | 显示 / 隐藏右侧详情栏 |
+| `← ↑ ↓ →` / `Return` | 封面墙方向键移动与回车启动游戏 |
 
 ---
 

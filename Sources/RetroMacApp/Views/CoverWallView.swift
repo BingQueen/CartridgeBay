@@ -24,36 +24,78 @@ struct CoverWallView: View {
             } else if viewModel.filteredGames.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
-                        ForEach(viewModel.filteredGames) { game in
-                            GameCoverTile(
-                                game: game,
-                                isSelected: viewModel.selectedGameID == game.id,
-                                isRunning: viewModel.launchService.runningGameID == game.id,
-                                onSelect: {
-                                    viewModel.selectedGameID = game.id
-                                },
-                                onLaunch: {
-                                    viewModel.selectedGameID = game.id
-                                    viewModel.launchGame(game)
-                                },
-                                onToggleFavorite: {
-                                    viewModel.toggleFavorite(for: game)
-                                },
-                                onEdit: {
-                                    viewModel.editingGame = game
-                                },
-                                onScrape: {
-                                    viewModel.scrapeGame(game)
-                                },
-                                onRevealInFinder: {
-                                    viewModel.revealInFinder(game)
+                GeometryReader { geometry in
+                    ScrollViewReader { scrollProxy in
+                        ScrollView {
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                                ForEach(viewModel.filteredGames) { game in
+                                    GameCoverTile(
+                                        game: game,
+                                        isSelected: viewModel.selectedGameID == game.id,
+                                        isRunning: viewModel.launchService.runningGameID == game.id,
+                                        onSelect: {
+                                            viewModel.selectedGameID = game.id
+                                        },
+                                        onLaunch: {
+                                            viewModel.selectedGameID = game.id
+                                            viewModel.launchGame(game)
+                                        },
+                                        onToggleFavorite: {
+                                            viewModel.toggleFavorite(for: game)
+                                        },
+                                        onEdit: {
+                                            viewModel.editingGame = game
+                                        },
+                                        onScrape: {
+                                            viewModel.scrapeGame(game)
+                                        },
+                                        onRevealInFinder: {
+                                            viewModel.revealInFinder(game)
+                                        }
+                                    )
+                                    .id(game.id)
                                 }
-                            )
+                            }
+                            .padding(24)
+                        }
+                        .onChange(of: viewModel.selectedGameID) { _, newID in
+                            guard let newID else { return }
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                scrollProxy.scrollTo(newID, anchor: .center)
+                            }
                         }
                     }
-                    .padding(24)
+                    .onAppear {
+                        updateColumnCount(for: geometry.size.width)
+                    }
+                    .onChange(of: geometry.size.width) { _, newWidth in
+                        updateColumnCount(for: newWidth)
+                    }
+                    .onChange(of: viewModel.coverScale) { _, _ in
+                        updateColumnCount(for: geometry.size.width)
+                    }
+                }
+                .focusable()
+                .focusEffectDisabled()
+                .onKeyPress(.leftArrow) {
+                    viewModel.navigateSelection(.left)
+                    return .handled
+                }
+                .onKeyPress(.rightArrow) {
+                    viewModel.navigateSelection(.right)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    viewModel.navigateSelection(.up)
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    viewModel.navigateSelection(.down)
+                    return .handled
+                }
+                .onKeyPress(.return) {
+                    viewModel.launchSelectedGame()
+                    return .handled
                 }
             }
         }
@@ -66,6 +108,13 @@ struct CoverWallView: View {
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleFileDrop(providers)
         }
+    }
+
+    private func updateColumnCount(for containerWidth: CGFloat) {
+        let usableWidth = max(1, containerWidth - 48) // horizontal padding 24 * 2
+        let spacing: CGFloat = 20
+        let count = Int((usableWidth + spacing) / (viewModel.coverScale + spacing))
+        viewModel.coverGridColumnCount = max(1, count)
     }
 
     private var dropOverlay: some View {

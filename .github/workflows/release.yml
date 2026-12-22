@@ -98,6 +98,7 @@ jobs:
           lipo -archs "$APP_PATH/Contents/MacOS/RetroMac"
 
       - name: Package DMG & SHA-256 checksum
+        id: package
         env:
           DMG_NAME: ${{ steps.version.outputs.dmg_name }}
         run: |
@@ -128,7 +129,49 @@ jobs:
           fi
 
           shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256"
+          DMG_SHA256="$(awk '{print $1}' "${DMG_NAME}.sha256")"
+          echo "dmg_sha256=$DMG_SHA256" >> "$GITHUB_OUTPUT"
           cat "${DMG_NAME}.sha256"
+
+      - name: Generate Homebrew Cask formula
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          DMG_SHA256: ${{ steps.package.outputs.dmg_sha256 }}
+        run: |
+          cat > retromac.rb <<EOF
+          cask "retromac" do
+            version "${APP_VERSION}"
+            sha256 "${DMG_SHA256}"
+
+            url "https://github.com/BingQueen/RetroMac/releases/download/v#{version}/RetroMac-#{version}-macOS.dmg",
+                verified: "github.com/BingQueen/RetroMac/"
+            name "RetroMac"
+            desc "Native macOS retro game library & emulator frontend powered by ES-DE"
+            homepage "https://github.com/BingQueen/RetroMac"
+
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            depends_on macos: ">= :sonoma"
+
+            app "RetroMac.app"
+
+            postflight do
+              system_command "/usr/bin/xattr",
+                             args: ["-cr", "#{appdir}/RetroMac.app"],
+                             sudo: false
+            end
+
+            zap trash: [
+              "~/Library/Application Support/RetroMac",
+              "~/Library/Preferences/dev.retromac.app.plist",
+              "~/Library/Saved Application State/dev.retromac.app.savedState",
+            ]
+          end
+          EOF
+          cat retromac.rb
 
       - name: Upload release DMG artifact
         uses: actions/upload-artifact@v4
@@ -137,6 +180,7 @@ jobs:
           path: |
             ${{ steps.version.outputs.dmg_name }}
             ${{ steps.version.outputs.dmg_name }}.sha256
+            retromac.rb
           retention-days: 30
           if-no-files-found: error
 
@@ -148,7 +192,7 @@ jobs:
           DMG_NAME: ${{ steps.version.outputs.dmg_name }}
         run: |
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" --clobber
+            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber
           else
             cat > release_notes.md <<'EOF'
           ### 安装说明（未公证社区构建）
@@ -163,10 +207,32 @@ jobs:
             if [[ "$TAG_NAME" == *-* ]]; then
               EXTRA_ARGS+=(--prerelease)
             fi
-            gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" \
+            gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
               --title "RetroMac $TAG_NAME" \
               --notes-file release_notes.md \
               --generate-notes \
               "${EXTRA_ARGS[@]}"
             rm -f release_notes.md
+          fi
+
+      - name: Update Homebrew Tap (optional)
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG_NAME: ${{ steps.version.outputs.tag_name }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "HOMEBREW_TAP_TOKEN not configured; skipping Homebrew tap push."
+            exit 0
+          fi
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/BingQueen/homebrew-tap.git" tap_repo
+          mkdir -p tap_repo/Casks
+          cp retromac.rb tap_repo/Casks/retromac.rb
+          cd tap_repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/retromac.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "retromac ${TAG_NAME}"
+            git push
           fi

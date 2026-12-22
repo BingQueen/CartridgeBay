@@ -85,6 +85,12 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
+                if viewModel.gamepadService.isControllerConnected {
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                        .help("已连接手柄：\(viewModel.gamepadService.connectedControllerNames.joined(separator: "、"))（方向键选封面 · A 启动 · Y 收藏 · L/R 切分类 · Home 进 ES-DE）")
+                }
                 if viewModel.isDemoMode {
                     Button("退出演示") {
                         viewModel.exitDemoLibrary()

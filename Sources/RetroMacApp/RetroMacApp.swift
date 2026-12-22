@@ -11,6 +11,14 @@ struct RetroMacApp: App {
         }
         .defaultSize(width: 1220, height: 780)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查应用更新…") {
+                    Task {
+                        await viewModel.checkForAppUpdates(userInitiated: true)
+                    }
+                }
+            }
+
             CommandMenu("媒体库") {
                 Button("导入 ROM…") {
                     viewModel.presentImportPicker()
@@ -35,6 +43,11 @@ struct RetroMacApp: App {
                     viewModel.openEmulatorManager()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+
+                Button("存档与云同步…") {
+                    viewModel.openSaveManager()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
 
                 Divider()
 

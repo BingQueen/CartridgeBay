@@ -51,11 +51,14 @@ flowchart LR
 
 ---
 
-## Features
+## Features (V1 – V4)
 
-- **OpenEmu-inspired Desktop Cover Wall**
+- **OpenEmu-inspired Desktop Cover Wall (Keyboard & Gamepad Ready)**
   - Sidebar slices (*All Games*, *Favorites*, *Recently Played*, and per-system counts), genre filtering, instant search, sorting, live cover scaling, and a native macOS 14 `.inspector` panel.
+  - Navigate covers with **arrow keys** + launch with `Return`, or use any connected controller (`GameController`): **D-Pad/left stick** to move, `A` to launch, `Y` to favorite, `L/R` to switch views, and `Home` for ES-DE Big Picture.
   - Built-in **Demo Mode** with 12 fictional original titles (zero copyrighted first-party assets) so anyone can explore the UI immediately.
+- **In-App Update Checker**
+  - Silently checks GitHub Releases on launch (toggleable in Settings) and shows a clean dismissible update banner when a newer version is available.
 - **Seamless ES-DE Big Picture Handoff & Launcher**
   - Expands `%EMULATOR_*%`, `%CORE_*%`, `%ROM%`, `%STARTDIR%=%EMUDIR%`, `%EMUDIR%`, and strips directives like `%INJECT%=...` before launching via `Foundation.Process`.
   - Records play count, elapsed minutes, and last-played timestamp automatically when an emulator exits.
@@ -70,6 +73,8 @@ flowchart LR
 - **Emulator Manager & RetroBat-Style Config Sync**
   - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.
   - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config with automatic `.retromac.bak` backups and one-click restore.
+- **Save Manager & iCloud Symlink Sync**
+  - Centralizes 7 save folders across RetroArch, Dolphin, PCSX2, DuckStation, and PPSSPP with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
 
 ---
 
@@ -89,7 +94,15 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: Download Prebuilt Universal DMG
+### Option 1: Homebrew Cask (once tap repo is published)
+
+```bash
+brew install --cask BingQueen/tap/retromac
+```
+
+> Every GitHub Release automatically builds and attaches `retromac.rb` with the exact SHA-256 checksum (template at [`packaging/homebrew/retromac.rb`](packaging/homebrew/retromac.rb)).
+
+### Option 2: Download Prebuilt Universal DMG
 
 1. Grab `RetroMac-*.dmg` from [Releases](https://github.com/BingQueen/RetroMac/releases) or the latest [macOS CI workflow run](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) (`arm64` + `x86_64`, requires **macOS 14.0+**).
 2. Drag `RetroMac.app` into `/Applications`.
@@ -99,7 +112,7 @@ flowchart LR
 xattr -cr /Applications/RetroMac.app
 ```
 
-### Option 2: Build from Source on macOS
+### Option 3: Build from Source on macOS
 
 ```bash
 # Run core unit tests via SwiftPM
@@ -128,8 +141,10 @@ Configure credentials in **Settings → Scraper**:
 | `⌘R` | Rescan ROMs and `gamelist.xml` |
 | `⌘⇧S` | Scrape missing covers in current view |
 | `⌘⇧E` | Open Emulator & Config Center |
+| `⌘⇧V` | Open Save Manager & iCloud Sync |
 | `⌘⇧B` | Hide desktop window & launch ES-DE Big Picture |
 | `⌘⌥I` | Toggle inspector panel |
+| `← ↑ ↓ →` / `Return` | Navigate cover wall & launch selected game |
 
 ---
 

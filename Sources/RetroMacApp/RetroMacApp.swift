@@ -31,6 +31,11 @@ struct RetroMacApp: App {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
 
+                Button("模拟器与配置中心…") {
+                    viewModel.isEmulatorManagerPresented = true
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+
                 Divider()
 
                 Button("重新扫描媒体库") {

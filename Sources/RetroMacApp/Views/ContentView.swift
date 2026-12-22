@@ -35,6 +35,9 @@ struct ContentView: View {
         .sheet(isPresented: $viewModel.isScrapeSheetPresented) {
             ScrapeProgressSheet(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.isEmulatorManagerPresented) {
+            EmulatorManagerSheet(viewModel: viewModel)
+        }
         .alert(
             "RetroMac",
             isPresented: Binding(
@@ -88,6 +91,13 @@ struct ContentView: View {
             }
             .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
             .help("为当前视图缺失封面的游戏联网刮削 (⌘⇧S)")
+
+            Button {
+                viewModel.isEmulatorManagerPresented = true
+            } label: {
+                Label("模拟器", systemImage: "cpu")
+            }
+            .help("打开模拟器安装、更新与画质配置中心 (⌘⇧E)")
 
             if !viewModel.availableGenres.isEmpty {
                 Menu {

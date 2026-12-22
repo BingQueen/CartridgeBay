@@ -129,34 +129,53 @@ private struct EmulatorsSettingsTab: View {
     private let builder = LaunchCommandBuilder()
 
     var body: some View {
-        List {
-            if viewModel.systems.isEmpty {
-                Text("尚未加载机种配置，请先返回主界面刷新媒体库。")
+        VStack(spacing: 0) {
+            HStack {
+                Text("管理已安装模拟器、检查更新或一键同步画质/手柄预设")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
-                ForEach(viewModel.systems) { system in
-                    Section(system.fullName) {
-                        ForEach(system.commands) { command in
-                            let available = builder.isEmulatorAvailable(
-                                for: command,
-                                findRules: viewModel.findRules
-                            )
-                            HStack {
-                                Image(systemName: available ? "checkmark.circle.fill" : "exclamationmark.circle")
-                                    .foregroundStyle(available ? .green : .secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(command.label)
-                                        .font(.callout.weight(.medium))
-                                    Text(command.template)
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
+                Spacer()
+                Button("打开模拟器与配置中心…") {
+                    viewModel.isEmulatorManagerPresented = true
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.bar)
+
+            Divider()
+
+            List {
+                if viewModel.systems.isEmpty {
+                    Text("尚未加载机种配置，请先返回主界面刷新媒体库。")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(viewModel.systems) { system in
+                        Section(system.fullName) {
+                            ForEach(system.commands) { command in
+                                let available = builder.isEmulatorAvailable(
+                                    for: command,
+                                    findRules: viewModel.findRules
+                                )
+                                HStack {
+                                    Image(systemName: available ? "checkmark.circle.fill" : "exclamationmark.circle")
+                                        .foregroundStyle(available ? .green : .secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(command.label)
+                                            .font(.callout.weight(.medium))
+                                        Text(command.template)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                    Spacer()
+                                    Text(available ? "已检测到" : "未安装")
+                                        .font(.caption)
+                                        .foregroundStyle(available ? .green : .secondary)
                                 }
-                                Spacer()
-                                Text(available ? "已检测到" : "未安装")
-                                    .font(.caption)
-                                    .foregroundStyle(available ? .green : .secondary)
                             }
                         }
                     }

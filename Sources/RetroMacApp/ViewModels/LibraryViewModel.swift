@@ -129,6 +129,13 @@ final class LibraryViewModel {
     @ObservationIgnored
     private var scrapeTask: Task<Void, Never>?
 
+    // V3: Managed emulator lifecycle & config preset sync state
+    var isEmulatorManagerPresented: Bool = false
+    var emulatorStatuses: [EmulatorStatus] = []
+    var isCheckingEmulatorUpdates: Bool = false
+    var installingEmulatorID: String?
+    var emulatorPresetProfile: EmulatorPresetProfile
+
     let processMonitor: ESDEProcessMonitor
     let launchService: GameLaunchService
 
@@ -161,6 +168,7 @@ final class LibraryViewModel {
             appOverride: appOverride
         )
         self.scraperConfig = ScraperConfiguration.load()
+        self.emulatorPresetProfile = EmulatorPresetProfile.load()
 
         self.processMonitor = ESDEProcessMonitor()
         self.launchService = GameLaunchService()
@@ -660,6 +668,93 @@ final class LibraryViewModel {
 
     func cancelScraping() {
         scrapeTask?.cancel()
+    }
+
+    // MARK: - V3: Emulator Manager & Preset Sync
+
+    func refreshLocalEmulatorStatuses() {
+        let checker = EmulatorUpdateChecker()
+        emulatorStatuses = checker.inspectAllLocal()
+    }
+
+    func checkEmulatorUpdates() async {
+        isCheckingEmulatorUpdates = true
+        let results = await Task.detached(priority: .userInitiated) {
+            await EmulatorUpdateChecker().checkAll()
+        }.value
+        emulatorStatuses = results
+        isCheckingEmulatorUpdates = false
+
+        let updatableCount = results.filter { $0.updateState == .updateAvailable }.count
+        if updatableCount > 0 {
+            statusMessage = "检测到 \(updatableCount) 款模拟器有新版本可用"
+        } else {
+            statusMessage = "已完成模拟器版本检查"
+        }
+    }
+
+    func installOrUpdateEmulator(_ status: EmulatorStatus) async {
+        guard status.directDownloadURL != nil else {
+            NSWorkspace.shared.open(status.releasePageURL)
+            return
+        }
+        guard installingEmulatorID == nil else { return }
+
+        installingEmulatorID = status.id
+        statusMessage = "正在下载并安装 \(status.descriptor.displayName)…"
+
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try await EmulatorInstaller().install(status: status)
+            }.value
+
+            installingEmulatorID = nil
+            let updatedLocal = EmulatorUpdateChecker().inspectLocal(descriptor: status.descriptor)
+            if let idx = emulatorStatuses.firstIndex(where: { $0.id == status.id }) {
+                emulatorStatuses[idx].installedAppURL = updatedLocal.installedAppURL
+                emulatorStatuses[idx].installedVersion = result.installedVersion ?? updatedLocal.installedVersion
+                emulatorStatuses[idx].updateState = .upToDate
+                emulatorStatuses[idx].checkError = nil
+            }
+            let versionNote = result.installedVersion.map { " (\($0))" } ?? ""
+            statusMessage = "已安装 \(status.descriptor.displayName)\(versionNote)"
+        } catch {
+            installingEmulatorID = nil
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    func openEmulatorInFinder(_ status: EmulatorStatus) {
+        guard let url = status.installedAppURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func buildConfigSyncPlans(
+        profile: EmulatorPresetProfile,
+        emulatorIDs: [String]
+    ) -> [ConfigFileChangePlan] {
+        EmulatorConfigSyncService().buildPlans(profile: profile, emulatorIDs: emulatorIDs)
+    }
+
+    func applyEmulatorPresets(profile: EmulatorPresetProfile, emulatorIDs: [String]) {
+        emulatorPresetProfile = profile
+        try? profile.save()
+
+        let outcome = EmulatorConfigSyncService().apply(profile: profile, emulatorIDs: emulatorIDs)
+        if outcome.failures.isEmpty {
+            statusMessage = "已同步 \(outcome.updatedFiles.count) 个配置文件（新增备份 \(outcome.backedUpFiles.count) 个）"
+        } else {
+            alertMessage = "部分配置写入失败：\n" + outcome.failures.joined(separator: "\n")
+        }
+    }
+
+    func restoreEmulatorBackups(for emulatorIDs: [String]) {
+        let count = EmulatorConfigSyncService().restoreBackups(for: emulatorIDs)
+        if count > 0 {
+            statusMessage = "已恢复 \(count) 个原始模拟器配置文件备份"
+        } else {
+            statusMessage = "没有找到可恢复的 .retromac.bak 备份文件"
+        }
     }
 
     // MARK: - ES-DE & Finder

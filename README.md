@@ -94,6 +94,7 @@ RetroMac/
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
 │   ├── RetroMacCore/                  # 纯 Foundation (+ CryptoKit) 核心库
+│   │   ├── Emulators/                 # EmulatorCatalog / UpdateChecker / Installer / ConfigPatcher / ConfigSync
 │   │   ├── Importing/                 # ROMImportClassifier / ROMImporter
 │   │   ├── Models/
 │   │   ├── Parsers/                   # es_settings / es_systems / es_find_rules / gamelist.xml
@@ -103,7 +104,7 @@ RetroMac/
 │   └── RetroMacApp/                   # 原生 SwiftUI 桌面端
 │       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache
 │       ├── ViewModels/                # LibraryViewModel
-│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / Settings
+│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / Settings
 │       └── RetroMacApp.swift
 └── Tests/
     └── RetroMacCoreTests/             # XCTest 单元测试
@@ -118,7 +119,9 @@ RetroMac/
   - 拖拽 ROM / 文件夹导入（`.cue`/`.bin`、`.m3u` 成组归类，ZIP/ISO/RVZ/BIN 光盘头识别，共有后缀弹窗确认，支持复制/移动与冲突策略）。
   - 桌面端直接编辑中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与自定义封面（无损写回 ES-DE）。
   - 内置封面与元数据刮削器（支持 **IGDB / Twitch** 与 **ScreenScraper**，自动识别 CRC/MD5/SHA1，支持中文优先，结果直接按 ES-DE 规范落盘 `downloaded_media` 与 `gamelist.xml`）。
-- [ ] **V3（进阶省心）**：常用 macOS 独立模拟器一键下载与版本检测、常用画质/全屏/手柄配置自动生成与同步。
+- [x] **V3（进阶省心）**：
+  - 模拟器安装与更新中心（ES-DE、RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、Snes9x），自动检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 一键下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 隔离属性。
+  - RetroBat 风格统一配置预设同步：预览并无损注入 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP 的全屏、画面比例、3D 渲染倍率、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
 
 ### 刮削器凭据配置
 

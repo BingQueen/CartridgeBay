@@ -1,0 +1,345 @@
+import Foundation
+
+public enum EmulatorUpdateState: Sendable, Equatable {
+    case notInstalled
+    case upToDate
+    case updateAvailable
+    case installedUnknownRemote
+}
+
+public struct EmulatorStatus: Sendable, Equatable, Identifiable {
+    public var id: String { descriptor.id }
+    public let descriptor: ManagedEmulatorDescriptor
+    public var installedAppURL: URL?
+    public var installedVersion: String?
+    public var latestVersion: String?
+    public var directDownloadURL: URL?
+    public var releasePageURL: URL
+    public var updateState: EmulatorUpdateState
+    public var checkError: String?
+
+    public init(
+        descriptor: ManagedEmulatorDescriptor,
+        installedAppURL: URL? = nil,
+        installedVersion: String? = nil,
+        latestVersion: String? = nil,
+        directDownloadURL: URL? = nil,
+        releasePageURL: URL? = nil,
+        updateState: EmulatorUpdateState = .notInstalled,
+        checkError: String? = nil
+    ) {
+        self.descriptor = descriptor
+        self.installedAppURL = installedAppURL
+        self.installedVersion = installedVersion
+        self.latestVersion = latestVersion
+        self.directDownloadURL = directDownloadURL
+        self.releasePageURL = releasePageURL ?? descriptor.homepageURL
+        self.updateState = updateState
+        self.checkError = checkError
+    }
+}
+
+public enum VersionComparator {
+    /// Strips leading `v`/`V` prefix and trims whitespace.
+    public static func normalize(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while value.hasPrefix("v") || value.hasPrefix("V") {
+            value = String(value.dropFirst())
+        }
+        return value
+    }
+
+    /// Compares leading numeric dot-separated components (e.g. `v2.2.0` > `2.1.99`, `2409` > `2407`).
+    public static func isNewer(remote: String, thanLocal local: String) -> Bool {
+        let remoteParts = numericComponents(from: normalize(remote))
+        let localParts = numericComponents(from: normalize(local))
+
+        guard !remoteParts.isEmpty, !localParts.isEmpty else {
+            return false
+        }
+
+        let maxCount = max(remoteParts.count, localParts.count)
+        for index in 0..<maxCount {
+            let r = index < remoteParts.count ? remoteParts[index] : 0
+            let l = index < localParts.count ? localParts[index] : 0
+            if r != l {
+                return r > l
+            }
+        }
+        return false
+    }
+
+    private static func numericComponents(from value: String) -> [Int] {
+        // Extract first run of digits and dots (ignoring trailing `-beta`, `+githash`, etc.)
+        let allowed = CharacterSet(charactersIn: "0123456789.")
+        var prefix = ""
+        for scalar in value.unicodeScalars {
+            if allowed.contains(scalar) {
+                prefix.unicodeScalars.append(scalar)
+            } else if !prefix.isEmpty {
+                break
+            }
+        }
+        return prefix.split(separator: ".").compactMap { Int($0) }
+    }
+}
+
+/// Inspects locally installed macOS `.app` emulators and queries upstream release APIs for updates.
+public struct EmulatorUpdateChecker: Sendable {
+    private let transport: HTTPTransport
+    private let searchDirectories: [URL]
+    private let fileManager: FileManager
+
+    public init(
+        transport: HTTPTransport = URLSessionHTTPTransport(),
+        searchDirectories: [URL]? = nil,
+        fileManager: FileManager = .default
+    ) {
+        self.transport = transport
+        if let searchDirectories {
+            self.searchDirectories = searchDirectories
+        } else {
+            self.searchDirectories = [
+                URL(fileURLWithPath: "/Applications", isDirectory: true),
+                fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+            ]
+        }
+        self.fileManager = fileManager
+    }
+
+    /// Scans local Applications folders for `descriptor` without making any network requests.
+    public func inspectLocal(descriptor: ManagedEmulatorDescriptor) -> EmulatorStatus {
+        let appURL = findInstalledApp(for: descriptor)
+        let localVersion = appURL.flatMap { Self.readBundleVersion(from: $0, fileManager: fileManager) }
+        let defaultPageURL: URL
+        switch descriptor.releaseSource {
+        case .downloadPageOnly(let url):
+            defaultPageURL = url
+        case .githubTagWithDownloadPage(_, _, let url):
+            defaultPageURL = url
+        default:
+            defaultPageURL = descriptor.homepageURL
+        }
+
+        return EmulatorStatus(
+            descriptor: descriptor,
+            installedAppURL: appURL,
+            installedVersion: localVersion,
+            releasePageURL: defaultPageURL,
+            updateState: appURL == nil ? .notInstalled : .installedUnknownRemote
+        )
+    }
+
+    public func inspectAllLocal(descriptors: [ManagedEmulatorDescriptor] = EmulatorCatalog.all) -> [EmulatorStatus] {
+        descriptors.map { inspectLocal(descriptor: $0) }
+    }
+
+    /// Inspects local install and fetches upstream version/download info for a single emulator.
+    public func checkStatus(for descriptor: ManagedEmulatorDescriptor) async -> EmulatorStatus {
+        var status = inspectLocal(descriptor: descriptor)
+
+        do {
+            switch descriptor.releaseSource {
+            case .downloadPageOnly(let downloadURL):
+                status.releasePageURL = downloadURL
+                status.updateState = status.installedAppURL == nil ? .notInstalled : .installedUnknownRemote
+
+            case .githubRelease(let owner, let repo, let assetKeywords):
+                let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
+                status.latestVersion = release.tagName
+                status.releasePageURL = release.htmlURL
+                status.directDownloadURL = Self.pickBestMacOSAsset(
+                    from: release.assets,
+                    keywords: assetKeywords
+                )
+                status.updateState = Self.computeUpdateState(
+                    installedAppURL: status.installedAppURL,
+                    localVersion: status.installedVersion,
+                    remoteVersion: release.tagName
+                )
+
+            case .retroArchMetal(let owner, let repo):
+                let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
+                let cleanVersion = VersionComparator.normalize(release.tagName)
+                status.latestVersion = release.tagName
+                status.releasePageURL = release.htmlURL
+                if !cleanVersion.isEmpty {
+                    status.directDownloadURL = URL(
+                        string: "https://buildbot.libretro.com/stable/\(cleanVersion)/apple/osx/universal/RetroArch_Metal.dmg"
+                    )
+                }
+                status.updateState = Self.computeUpdateState(
+                    installedAppURL: status.installedAppURL,
+                    localVersion: status.installedVersion,
+                    remoteVersion: release.tagName
+                )
+
+            case .githubTagWithDownloadPage(let owner, let repo, let downloadPageURL):
+                let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
+                status.latestVersion = release.tagName
+                status.releasePageURL = downloadPageURL
+                status.directDownloadURL = nil
+                status.updateState = Self.computeUpdateState(
+                    installedAppURL: status.installedAppURL,
+                    localVersion: status.installedVersion,
+                    remoteVersion: release.tagName
+                )
+            }
+        } catch {
+            status.checkError = error.localizedDescription
+            status.updateState = status.installedAppURL == nil ? .notInstalled : .installedUnknownRemote
+        }
+
+        return status
+    }
+
+    public func checkAll(descriptors: [ManagedEmulatorDescriptor] = EmulatorCatalog.all) async -> [EmulatorStatus] {
+        var resultsByID: [String: EmulatorStatus] = [:]
+        await withTaskGroup(of: EmulatorStatus.self) { group in
+            for descriptor in descriptors {
+                group.addTask {
+                    await self.checkStatus(for: descriptor)
+                }
+            }
+            for await status in group {
+                resultsByID[status.id] = status
+            }
+        }
+        return descriptors.compactMap { resultsByID[$0.id] }
+    }
+
+    // MARK: - Local Bundle Inspection
+
+    private func findInstalledApp(for descriptor: ManagedEmulatorDescriptor) -> URL? {
+        for directory in searchDirectories {
+            for bundleName in descriptor.appBundleNames {
+                let candidate = directory.appendingPathComponent(bundleName, isDirectory: true)
+                var isDir: ObjCBool = false
+                if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDir), isDir.boolValue {
+                    return candidate.standardizedFileURL
+                }
+            }
+        }
+        return nil
+    }
+
+    public static func readBundleVersion(from appURL: URL, fileManager: FileManager = .default) -> String? {
+        let infoPlistURL = appURL
+            .appendingPathComponent("Contents", isDirectory: true)
+            .appendingPathComponent("Info.plist", isDirectory: false)
+        guard fileManager.fileExists(atPath: infoPlistURL.path),
+              let data = try? Data(contentsOf: infoPlistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return nil
+        }
+        if let shortVersion = (plist["CFBundleShortVersionString"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !shortVersion.isEmpty {
+            return shortVersion
+        }
+        if let buildVersion = (plist["CFBundleVersion"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !buildVersion.isEmpty {
+            return buildVersion
+        }
+        return nil
+    }
+
+    // MARK: - GitHub Releases Parsing
+
+    private struct GitHubAsset {
+        let name: String
+        let downloadURL: URL
+    }
+
+    private struct GitHubRelease {
+        let tagName: String
+        let htmlURL: URL
+        let assets: [GitHubAsset]
+    }
+
+    private func fetchLatestGitHubRelease(owner: String, repo: String) async throws -> GitHubRelease {
+        guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases/latest") else {
+            throw ScraperError.decodingError("Invalid GitHub API URL")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await transport.send(request)
+        guard (200...299).contains(response.statusCode) else {
+            throw ScraperError.httpError(response.statusCode, "GitHub API 请求失败")
+        }
+
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tagName = json["tag_name"] as? String,
+              let htmlString = json["html_url"] as? String,
+              let htmlURL = URL(string: htmlString) else {
+            throw ScraperError.decodingError("GitHub Release JSON 格式异常")
+        }
+
+        let rawAssets = json["assets"] as? [[String: Any]] ?? []
+        let assets: [GitHubAsset] = rawAssets.compactMap { item in
+            guard let name = item["name"] as? String,
+                  let dlString = item["browser_download_url"] as? String,
+                  let dlURL = URL(string: dlString) else {
+                return nil
+            }
+            return GitHubAsset(name: name, downloadURL: dlURL)
+        }
+
+        return GitHubRelease(tagName: tagName, htmlURL: htmlURL, assets: assets)
+    }
+
+    private static func pickBestMacOSAsset(from assets: [GitHubAsset], keywords: [String]) -> URL? {
+        let supportedExts = [".dmg", ".zip", ".tar.xz", ".tar.gz", ".tgz"]
+        let lowerKeywords = keywords.map { $0.lowercased() }
+
+        var scored: [(score: Int, url: URL)] = []
+        for asset in assets {
+            let lower = asset.name.lowercased()
+            // Exclude symbols / debug archives / non-macOS binaries
+            if lower.contains("windows") || lower.contains("win64") || lower.contains("linux")
+                || lower.contains("appimage") || lower.contains("android") || lower.contains("dsym")
+                || lower.contains("symbols") {
+                continue
+            }
+
+            let matchesExt = supportedExts.contains { lower.hasSuffix($0) }
+            guard matchesExt else { continue }
+
+            let matchesKeyword = lowerKeywords.isEmpty || lowerKeywords.contains { lower.contains($0) }
+            guard matchesKeyword else { continue }
+
+            var score = 0
+            if lower.hasSuffix(".dmg") { score += 50 }
+            else if lower.hasSuffix(".zip") { score += 40 }
+            else if lower.hasSuffix(".tar.xz") { score += 30 }
+            else { score += 20 }
+
+            if lower.contains("universal") { score += 25 }
+            else if lower.contains("arm64") || lower.contains("apple") { score += 20 }
+            if lower.contains("metal") { score += 10 }
+            if lower.contains("macos") || lower.contains("osx") { score += 10 }
+
+            scored.append((score, asset.downloadURL))
+        }
+
+        return scored.max(by: { $0.score < $1.score })?.url
+    }
+
+    private static func computeUpdateState(
+        installedAppURL: URL?,
+        localVersion: String?,
+        remoteVersion: String
+    ) -> EmulatorUpdateState {
+        guard installedAppURL != nil else {
+            return .notInstalled
+        }
+        guard let localVersion, !localVersion.isEmpty else {
+            return .installedUnknownRemote
+        }
+        return VersionComparator.isNewer(remote: remoteVersion, thanLocal: localVersion)
+            ? .updateAvailable
+            : .upToDate
+    }
+}

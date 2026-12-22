@@ -1,0 +1,105 @@
+import Foundation
+import XCTest
+@testable import RetroMacCore
+
+final class EmulatorConfigSyncTests: XCTestCase {
+    func testRetroArchConfigPatcherPreservesCommentsAndUpdatesInPlace() {
+        let original = """
+        # RetroArch user config
+        video_fullscreen = "false"
+        custom_shader_enable = "true"
+        video_vsync = "false"
+        """
+
+        let patched = RetroArchConfigPatcher.patch(content: original, updates: [
+            ("video_fullscreen", "true"),
+            ("video_vsync", "true"),
+            ("aspect_ratio_index", "22")
+        ])
+
+        XCTAssertTrue(patched.contains("# RetroArch user config"))
+        XCTAssertTrue(patched.contains(#"custom_shader_enable = "true""#))
+        XCTAssertTrue(patched.contains(#"video_fullscreen = "true""#))
+        XCTAssertTrue(patched.contains(#"video_vsync = "true""#))
+        XCTAssertTrue(patched.contains(#"aspect_ratio_index = "22""#))
+        XCTAssertFalse(patched.contains(#"video_fullscreen = "false""#))
+    }
+
+    func testINIConfigPatcherUpdatesSectionsAndAppendsMissingSection() {
+        let original = """
+        # PCSX2 settings
+        [UI]
+        StartFullscreen = false
+        Theme = Dark
+
+        [Other]
+        KeepMe = yes
+        """
+
+        let patched = INIConfigPatcher.patch(content: original, updates: [
+            .init(section: "UI", key: "StartFullscreen", value: "true"),
+            .init(section: "UI", key: "ConfirmShutdown", value: "false"),
+            .init(section: "EmuCore/GS", key: "upscale_multiplier", value: "3")
+        ])
+
+        XCTAssertTrue(patched.contains("# PCSX2 settings"))
+        XCTAssertTrue(patched.contains("StartFullscreen = true"))
+        XCTAssertTrue(patched.contains("ConfirmShutdown = false"))
+        XCTAssertTrue(patched.contains("Theme = Dark"))
+        XCTAssertTrue(patched.contains("KeepMe = yes"))
+        XCTAssertTrue(patched.contains("[EmuCore/GS]"))
+        XCTAssertTrue(patched.contains("upscale_multiplier = 3"))
+    }
+
+    func testSyncServiceBacksUpWritesAndRestoresAllFiveEmulators() throws {
+        let fm = FileManager.default
+        let fakeHome = fm.temporaryDirectory
+            .appendingPathComponent("retromac-sync-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: fakeHome) }
+
+        // Pre-seed RetroArch config to verify backup + restore
+        let retroCfgURL = fakeHome.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
+        try fm.createDirectory(at: retroCfgURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let initialRetroCfg = "# original\nvideo_fullscreen = \"false\"\ncustom_option = \"keep\"\n"
+        try Data(initialRetroCfg.utf8).write(to: retroCfgURL)
+
+        let service = EmulatorConfigSyncService(homeDirectory: fakeHome, fileManager: fm)
+        let profile = EmulatorPresetProfile(
+            launchFullscreen: true,
+            aspectRatio: .classic4x3,
+            integerScaling: true,
+            internalResolutionScale: .uhd4x,
+            vsyncEnabled: true,
+            controllerAutoConfig: true
+        )
+
+        let plans = service.buildPlans(profile: profile)
+        XCTAssertEqual(plans.count, 6) // RetroArch, Dolphin (x2), PCSX2, DuckStation, PPSSPP
+
+        let outcome = service.apply(profile: profile)
+        XCTAssertTrue(outcome.failures.isEmpty)
+        XCTAssertEqual(outcome.updatedFiles.count, 6)
+        XCTAssertEqual(outcome.backedUpFiles.count, 1) // Only RetroArch existed beforehand
+
+        let retroAfter = try String(contentsOf: retroCfgURL, encoding: .utf8)
+        XCTAssertTrue(retroAfter.contains(#"video_fullscreen = "true""#))
+        XCTAssertTrue(retroAfter.contains(#"video_scale_integer = "true""#))
+        XCTAssertTrue(retroAfter.contains(#"custom_option = "keep""#))
+
+        let pcsx2URL = fakeHome.appendingPathComponent("Library/Application Support/PCSX2/inis/PCSX2.ini")
+        let pcsx2Text = try String(contentsOf: pcsx2URL, encoding: .utf8)
+        XCTAssertTrue(pcsx2Text.contains("upscale_multiplier = 4"))
+        XCTAssertTrue(pcsx2Text.contains("AspectRatio = 4:3"))
+
+        let ppssppURL = fakeHome.appendingPathComponent(".config/ppsspp/PSP/SYSTEM/ppsspp.ini")
+        let ppssppText = try String(contentsOf: ppssppURL, encoding: .utf8)
+        XCTAssertTrue(ppssppText.contains("FullScreen = True"))
+        XCTAssertTrue(ppssppText.contains("InternalResolution = 4"))
+
+        // Restore backup restores original retroarch.cfg verbatim
+        let restoredCount = service.restoreBackups(for: ["retroarch"])
+        XCTAssertEqual(restoredCount, 1)
+        let retroRestored = try String(contentsOf: retroCfgURL, encoding: .utf8)
+        XCTAssertEqual(retroRestored, initialRetroCfg)
+    }
+}

@@ -195,6 +195,10 @@ jobs:
             gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber
           else
             cat > release_notes.md <<'EOF'
+          ### 版本说明
+
+          本版本包含 V1–V4 全部核心功能（ES-DE 单一数据源封面墙、大屏切换与写入锁、拖拽识别成组导入、无损元数据编辑、IGDB / ScreenScraper 刮削器、模拟器安装更新与画质/手柄预设同步、存档管理与 iCloud 同步、键盘/手柄导航及应用内更新检查），已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
+
           ### 安装说明（未公证社区构建）
 
           本构建为 Universal 二进制（Apple Silicon `arm64` + Intel `x86_64`），已使用 Ad-hoc 签名。拖入 `/Applications` 后若 macOS Gatekeeper 提示“已损坏”或“无法验证开发者”，请在终端执行：
@@ -203,15 +207,18 @@ jobs:
           xattr -cr /Applications/RetroMac.app
           ```
           EOF
-            EXTRA_ARGS=()
             if [[ "$TAG_NAME" == *-* ]]; then
-              EXTRA_ARGS+=(--prerelease)
+              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
+                --title "RetroMac $TAG_NAME" \
+                --notes-file release_notes.md \
+                --generate-notes \
+                --prerelease
+            else
+              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
+                --title "RetroMac $TAG_NAME" \
+                --notes-file release_notes.md \
+                --generate-notes
             fi
-            gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
-              --title "RetroMac $TAG_NAME" \
-              --notes-file release_notes.md \
-              --generate-notes \
-              "${EXTRA_ARGS[@]}"
             rm -f release_notes.md
           fi
 

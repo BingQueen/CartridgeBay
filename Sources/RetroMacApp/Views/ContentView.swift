@@ -59,10 +59,17 @@ struct ContentView: View {
                 set: { presented in
                     if !presented {
                         viewModel.alertMessage = nil
+                        viewModel.alertActionTitle = nil
+                        viewModel.alertActionURL = nil
                     }
                 }
             )
         ) {
+            if let actionURL = viewModel.alertActionURL {
+                Button(viewModel.alertActionTitle ?? RetroMacL10n.tr("emulator.action.website", "前往官方下载页")) {
+                    NSWorkspace.shared.open(actionURL)
+                }
+            }
             Button(RetroMacL10n.tr("common.ok", "好"), role: .cancel) {
                 // Alert dismisses automatically via the bound alertMessage setter.
             }

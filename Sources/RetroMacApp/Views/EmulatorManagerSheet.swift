@@ -207,6 +207,15 @@ struct EmulatorManagerSheet: View {
 
             Spacer()
 
+            Button {
+                NSWorkspace.shared.open(status.descriptor.preferredDownloadPageURL)
+            } label: {
+                Image(systemName: "arrow.up.right.square")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(RetroMacL10n.fmt("emulator.openDownloadPageHelp", "在浏览器打开 %@ 官方下载页", status.descriptor.displayName))
+
             if status.installedAppURL != nil {
                 Button {
                     viewModel.openEmulatorInFinder(status)

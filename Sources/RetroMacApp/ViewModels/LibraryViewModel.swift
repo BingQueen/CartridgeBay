@@ -159,6 +159,8 @@ final class LibraryViewModel {
     var isDemoMode: Bool = false
     var statusMessage: String?
     var alertMessage: String?
+    var alertActionTitle: String?
+    var alertActionURL: URL?
 
     // V2: Drag-and-drop ROM import state
     var pendingImportItems: [ImportItem] = []
@@ -907,7 +909,15 @@ final class LibraryViewModel {
             statusMessage = RetroMacL10n.fmt("status.emuInstalled", "已安装 %@%@", status.descriptor.displayName, versionNote)
         } catch {
             installingEmulatorID = nil
-            alertMessage = error.localizedDescription
+            alertActionTitle = RetroMacL10n.fmt("alert.openDownloadPage", "打开 %@ 下载页", status.descriptor.displayName)
+            alertActionURL = status.descriptor.preferredDownloadPageURL
+            alertMessage = RetroMacL10n.fmt(
+                "alert.emuInstallFailedWithHint",
+                "%@ 自动安装失败：%@\n\n可点击下方按钮打开官方下载页手动下载，解压后拖入：\n%@",
+                status.descriptor.displayName,
+                error.localizedDescription,
+                effectiveEmulatorsInstallDirectory.path
+            )
         }
     }
 
@@ -964,7 +974,7 @@ final class LibraryViewModel {
         isBatchInstallingEmulators = true
         batchInstallTask = Task {
             var succeeded: [String] = []
-            var failed: [String] = []
+            var failed: [(descriptor: ManagedEmulatorDescriptor, reason: String)] = []
 
             for (index, item) in missing.enumerated() {
                 if Task.isCancelled { break }
@@ -983,7 +993,7 @@ final class LibraryViewModel {
                     )
                     succeeded.append(item.descriptor.displayName)
                 } catch {
-                    failed.append("\(item.descriptor.displayName)（\(error.localizedDescription)）")
+                    failed.append((item.descriptor, error.localizedDescription))
                 }
             }
 
@@ -1000,7 +1010,13 @@ final class LibraryViewModel {
                 statusMessage = RetroMacL10n.fmt("status.emuBatchDone", "批量安装完成：已成功安装 %d 款应用", succeeded.count)
             } else {
                 statusMessage = RetroMacL10n.fmt("status.emuBatchPartial", "批量安装完成：成功 %d 款，失败 %d 款", succeeded.count, failed.count)
-                alertMessage = failed.joined(separator: "\n")
+                if let firstFailed = failed.first {
+                    alertActionTitle = RetroMacL10n.fmt("alert.openDownloadPage", "打开 %@ 下载页", firstFailed.descriptor.displayName)
+                    alertActionURL = firstFailed.descriptor.preferredDownloadPageURL
+                }
+                alertMessage = failed.map {
+                    "\($0.descriptor.displayName)：\($0.reason)\n下载页：\($0.descriptor.preferredDownloadPageURL.absoluteString)"
+                }.joined(separator: "\n\n")
             }
         }
     }

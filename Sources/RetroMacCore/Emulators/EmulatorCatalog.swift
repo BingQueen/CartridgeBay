@@ -37,6 +37,18 @@ public struct ManagedEmulatorDescriptor: Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Best web page for manual download when automated installation fails.
+    public var preferredDownloadPageURL: URL {
+        switch releaseSource {
+        case .downloadPageOnly(let url), .githubTagWithDownloadPage(_, _, let url), .homebrewCask(_, let url):
+            return url
+        case .githubRelease(let owner, let repo, _):
+            return URL(string: "https://github.com/\(owner)/\(repo)/releases") ?? homepageURL
+        case .retroArchMetal:
+            return URL(string: "https://www.retroarch.com/?page=platforms") ?? homepageURL
+        }
+    }
+
     public init(
         id: String,
         displayName: String,

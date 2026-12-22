@@ -35,6 +35,7 @@ struct SetupWizardSheet: View {
     @State private var wizardInstallingID: String?
     @State private var wizardInstallMessage: String?
     @State private var wizardInstallError: String?
+    @State private var wizardFailedDescriptors: [ManagedEmulatorDescriptor] = []
     @State private var wizardRefreshTick: Int = 0
     @State private var showAllWizardEmulators: Bool = false
     @State private var wizardInstallTask: Task<Void, Never>?
@@ -545,13 +546,43 @@ struct SetupWizardSheet: View {
             }
 
             if let error = wizardInstallError {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.primary)
-                    Spacer()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .textSelection(.enabled)
+                        Spacer()
+                    }
+                    if !wizardFailedDescriptors.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(wizardFailedDescriptors, id: \.id) { descriptor in
+                                    Button {
+                                        NSWorkspace.shared.open(descriptor.preferredDownloadPageURL)
+                                    } label: {
+                                        Label(
+                                            RetroMacL10n.fmt("wizard.openManualDownload", "手动下载 %@", descriptor.displayName),
+                                            systemImage: "arrow.up.right.square"
+                                        )
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                }
+                                Button {
+                                    let dir = effectiveEmulatorsURL
+                                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                                    NSWorkspace.shared.open(dir)
+                                } label: {
+                                    Label(RetroMacL10n.tr("wizard.openEmulatorsFolder", "打开 emulators 文件夹"), systemImage: "folder")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -715,6 +746,7 @@ struct SetupWizardSheet: View {
         let targetDir = effectiveEmulatorsURL
         wizardInstallingID = descriptor.id
         wizardInstallError = nil
+        wizardFailedDescriptors = []
         wizardInstallMessage = RetroMacL10n.fmt(
             "wizard.installingProgress",
             "正在下载 %@ 安装包并自动解压配置到 %@…",
@@ -746,6 +778,7 @@ struct SetupWizardSheet: View {
                 wizardInstallingID = nil
                 wizardInstallTask = nil
                 wizardInstallMessage = nil
+                wizardFailedDescriptors = [descriptor]
                 wizardInstallError = RetroMacL10n.fmt(
                     "wizard.installFailed",
                     "%@ 自动安装失败：%@",
@@ -788,8 +821,10 @@ struct SetupWizardSheet: View {
         }
 
         wizardInstallError = nil
+        wizardFailedDescriptors = []
         wizardInstallTask = Task {
             var installedNames: [String] = []
+            var failedDescriptors: [ManagedEmulatorDescriptor] = []
             var failedItems: [String] = []
 
             for (index, descriptor) in queue.enumerated() {
@@ -814,6 +849,7 @@ struct SetupWizardSheet: View {
                     installedNames.append(descriptor.displayName)
                     wizardRefreshTick += 1
                 } catch {
+                    failedDescriptors.append(descriptor)
                     failedItems.append("\(descriptor.displayName)（\(error.localizedDescription)）")
                 }
             }
@@ -843,6 +879,7 @@ struct SetupWizardSheet: View {
                     installedNames.count,
                     failedItems.count
                 )
+                wizardFailedDescriptors = failedDescriptors
                 wizardInstallError = failedItems.joined(separator: "\n")
             }
         }

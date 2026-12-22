@@ -1,9 +1,18 @@
 import Foundation
 
 /// Partial metadata update applied losslessly to a `<game>` node in `gamelist.xml`.
+/// Optional text fields set to `""` (or whitespace) remove the child tag; `nil` leaves it untouched.
 public struct GameMetadataUpdate: Sendable, Equatable {
     public var name: String?
     public var description: String?
+    public var genre: String?
+    public var developer: String?
+    public var publisher: String?
+    public var players: String?
+    public var rating: Double?
+    public var clearRating: Bool
+    public var releaseDate: Date?
+    public var clearReleaseDate: Bool
     public var isFavorite: Bool?
     public var isHidden: Bool?
     public var playCount: Int?
@@ -15,6 +24,14 @@ public struct GameMetadataUpdate: Sendable, Equatable {
     public init(
         name: String? = nil,
         description: String? = nil,
+        genre: String? = nil,
+        developer: String? = nil,
+        publisher: String? = nil,
+        players: String? = nil,
+        rating: Double? = nil,
+        clearRating: Bool = false,
+        releaseDate: Date? = nil,
+        clearReleaseDate: Bool = false,
         isFavorite: Bool? = nil,
         isHidden: Bool? = nil,
         playCount: Int? = nil,
@@ -25,6 +42,14 @@ public struct GameMetadataUpdate: Sendable, Equatable {
     ) {
         self.name = name
         self.description = description
+        self.genre = genre
+        self.developer = developer
+        self.publisher = publisher
+        self.players = players
+        self.rating = rating
+        self.clearRating = clearRating
+        self.releaseDate = releaseDate
+        self.clearReleaseDate = clearReleaseDate
         self.isFavorite = isFavorite
         self.isHidden = isHidden
         self.playCount = playCount
@@ -175,10 +200,26 @@ public enum GamelistStore {
         }
 
         if let name = update.name {
-            setChild(gameEl, tag: "name", value: name)
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                setChild(gameEl, tag: "name", value: trimmed)
+            }
         }
-        if let description = update.description {
-            setChild(gameEl, tag: "desc", value: description)
+        applyOptionalText(gameEl, tag: "desc", value: update.description)
+        applyOptionalText(gameEl, tag: "genre", value: update.genre)
+        applyOptionalText(gameEl, tag: "developer", value: update.developer)
+        applyOptionalText(gameEl, tag: "publisher", value: update.publisher)
+        applyOptionalText(gameEl, tag: "players", value: update.players)
+        if update.clearRating {
+            removeChild(gameEl, tag: "rating")
+        } else if let rating = update.rating {
+            let clamped = min(1.0, max(0.0, rating))
+            setChild(gameEl, tag: "rating", value: String(format: "%.2f", clamped))
+        }
+        if update.clearReleaseDate {
+            removeChild(gameEl, tag: "releasedate")
+        } else if let releaseDate = update.releaseDate {
+            setChild(gameEl, tag: "releasedate", value: GamelistDateFormatter.format(releaseDate))
         }
         if let isFavorite = update.isFavorite {
             setChild(gameEl, tag: "favorite", value: isFavorite ? "true" : "false")
@@ -233,6 +274,16 @@ public enum GamelistStore {
             existing.stringValue = value
         } else {
             element.addChild(XMLElement(name: tag, stringValue: value))
+        }
+    }
+
+    private static func applyOptionalText(_ element: XMLElement, tag: String, value: String?) {
+        guard let value else { return }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            removeChild(element, tag: tag)
+        } else {
+            setChild(element, tag: tag, value: trimmed)
         }
     }
 

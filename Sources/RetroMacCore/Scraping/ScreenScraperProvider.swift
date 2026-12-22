@@ -1,0 +1,239 @@
+import Foundation
+
+/// Metadata & artwork scraper backed by ScreenScraper API v2 (`jeuInfos.php`).
+public struct ScreenScraperProvider: MetadataScraperProvider {
+    public static let systemIDMap: [String: Int] = [
+        "nes": 3,
+        "famicom": 3,
+        "snes": 4,
+        "sfc": 4,
+        "n64": 14,
+        "gc": 13,
+        "wii": 16,
+        "gb": 9,
+        "gbc": 10,
+        "gba": 12,
+        "nds": 15,
+        "3ds": 17,
+        "psx": 57,
+        "ps2": 58,
+        "psp": 61,
+        "megadrive": 1,
+        "genesis": 1,
+        "mastersystem": 2,
+        "gamegear": 21,
+        "saturn": 22,
+        "dreamcast": 23,
+        "arcade": 75,
+        "fbneo": 75,
+        "mame": 75,
+        "neogeo": 142,
+        "pcengine": 31
+    ]
+
+    private let transport: HTTPTransport
+
+    public init(transport: HTTPTransport = URLSessionHTTPTransport()) {
+        self.transport = transport
+    }
+
+    public func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult {
+        let devID = config.screenScraperDevID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let devPassword = config.screenScraperDevPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !devID.isEmpty, !devPassword.isEmpty else {
+            throw ScraperError.missingCredentials("请填写 ScreenScraper Dev ID 与 Dev Password。")
+        }
+
+        let sysKey = game.systemName.lowercased()
+        guard let systemID = Self.systemIDMap[sysKey] else {
+            throw ScraperError.unsupportedSystem(game.systemName)
+        }
+
+        var components = URLComponents(string: "https://api.screenscraper.fr/api2/jeuInfos.php")!
+        var queryItems: [URLQueryItem] = [
+            URLQueryItem(name: "devid", value: devID),
+            URLQueryItem(name: "devpassword", value: devPassword),
+            URLQueryItem(name: "softname", value: "RetroMac"),
+            URLQueryItem(name: "output", value: "json"),
+            URLQueryItem(name: "systemeid", value: String(systemID)),
+            URLQueryItem(name: "romnom", value: game.romURL.lastPathComponent)
+        ]
+
+        let ssid = config.screenScraperUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ssPassword = config.screenScraperPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !ssid.isEmpty {
+            queryItems.append(URLQueryItem(name: "ssid", value: ssid))
+        }
+        if !ssPassword.isEmpty {
+            queryItems.append(URLQueryItem(name: "sspassword", value: ssPassword))
+        }
+
+        if let hashes = ROMHashes.compute(for: game.romURL) {
+            queryItems.append(URLQueryItem(name: "romtaille", value: String(hashes.fileSize)))
+            if let crc = hashes.crc32 { queryItems.append(URLQueryItem(name: "crc", value: crc)) }
+            if let md5 = hashes.md5 { queryItems.append(URLQueryItem(name: "md5", value: md5)) }
+            if let sha1 = hashes.sha1 { queryItems.append(URLQueryItem(name: "sha1", value: sha1)) }
+        }
+
+        components.queryItems = queryItems
+        guard let requestURL = components.url else {
+            throw ScraperError.decodingError("无法构建 ScreenScraper 请求 URL")
+        }
+
+        var request = URLRequest(url: requestURL)
+        request.timeoutInterval = 25
+
+        let (data, response) = try await transport.send(request)
+        if response.statusCode == 404 {
+            throw ScraperError.notFound(game.name)
+        }
+        guard (200...299).contains(response.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw ScraperError.httpError(response.statusCode, String(body.prefix(160)))
+        }
+
+        return try parseResponse(data: data, gameName: game.name, language: config.languagePreference)
+    }
+
+    public func parseResponse(
+        data: Data,
+        gameName: String,
+        language: ScraperLanguagePreference
+    ) throws -> ScrapedGameResult {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let responseObj = root["response"] as? [String: Any],
+              let jeu = responseObj["jeu"] as? [String: Any] else {
+            throw ScraperError.notFound(gameName)
+        }
+
+        let regionOrder = Self.regionPriority(for: language)
+        let langOrder = Self.languagePriority(for: language)
+
+        let name = Self.pickLocalizedText(
+            from: jeu["noms"] as? [[String: Any]],
+            key: "region",
+            priority: regionOrder
+        )
+        let description = Self.pickLocalizedText(
+            from: jeu["synopsis"] as? [[String: Any]],
+            key: "langue",
+            priority: langOrder
+        )
+
+        var rating: Double?
+        if let noteObj = jeu["note"] as? [String: Any],
+           let text = noteObj["text"] as? String,
+           let rawScore = Double(text) {
+            rating = min(1.0, max(0.0, rawScore / 20.0))
+        }
+
+        let releaseDate = Self.parseReleaseDate(from: jeu["dates"] as? [[String: Any]], priority: regionOrder)
+        let developer = (jeu["developpeur"] as? [String: Any])?["text"] as? String
+        let publisher = (jeu["editeur"] as? [String: Any])?["text"] as? String
+        let players = (jeu["joueurs"] as? [String: Any])?["text"] as? String
+
+        var genre: String?
+        if let genres = jeu["genres"] as? [[String: Any]], let firstGenre = genres.first {
+            genre = Self.pickLocalizedText(
+                from: firstGenre["noms"] as? [[String: Any]],
+                key: "langue",
+                priority: langOrder
+            )
+        }
+
+        let medias = jeu["medias"] as? [[String: Any]] ?? []
+        let artwork = ScrapedArtworkURLs(
+            coverURL: Self.pickMediaURL(from: medias, type: "box-2D", regionOrder: regionOrder),
+            box3DURL: Self.pickMediaURL(from: medias, type: "box-3D", regionOrder: regionOrder),
+            screenshotURL: Self.pickMediaURL(from: medias, type: "ss", regionOrder: regionOrder),
+            marqueeURL: Self.pickMediaURL(from: medias, type: "wheel", regionOrder: regionOrder),
+            fanartURL: Self.pickMediaURL(from: medias, type: "fanart", regionOrder: regionOrder)
+        )
+
+        return ScrapedGameResult(
+            name: name,
+            description: description,
+            rating: rating,
+            releaseDate: releaseDate,
+            developer: developer,
+            publisher: publisher,
+            genre: genre,
+            players: players,
+            artwork: artwork
+        )
+    }
+
+    private static func regionPriority(for preference: ScraperLanguagePreference) -> [String] {
+        switch preference {
+        case .chineseFirst:
+            return ["cn", "tw", "hk", "asi", "us", "wor", "eu", "jp"]
+        case .englishFirst:
+            return ["us", "wor", "eu", "uk", "jp", "cn", "tw"]
+        case .original:
+            return ["jp", "wor", "us", "eu", "cn", "tw"]
+        }
+    }
+
+    private static func languagePriority(for preference: ScraperLanguagePreference) -> [String] {
+        switch preference {
+        case .chineseFirst:
+            return ["zh", "cn", "en", "jp", "fr", "es"]
+        case .englishFirst:
+            return ["en", "zh", "cn", "jp", "fr", "es"]
+        case .original:
+            return ["jp", "en", "zh", "cn", "fr", "es"]
+        }
+    }
+
+    private static func pickLocalizedText(
+        from items: [[String: Any]]?,
+        key: String,
+        priority: [String]
+    ) -> String? {
+        guard let items, !items.isEmpty else { return nil }
+        for code in priority {
+            if let match = items.first(where: { ($0[key] as? String)?.lowercased() == code }),
+               let text = (match["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty {
+                return text
+            }
+        }
+        return items.compactMap { ($0["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty })
+    }
+
+    private static func parseReleaseDate(from items: [[String: Any]]?, priority: [String]) -> Date? {
+        guard let rawDate = pickLocalizedText(from: items, key: "region", priority: priority) else {
+            return nil
+        }
+        let formats = ["yyyy-MM-dd", "yyyy-MM", "yyyy"]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        for format in formats {
+            formatter.dateFormat = format
+            if let parsed = formatter.date(from: rawDate) {
+                return parsed
+            }
+        }
+        return nil
+    }
+
+    private static func pickMediaURL(
+        from medias: [[String: Any]],
+        type: String,
+        regionOrder: [String]
+    ) -> URL? {
+        let matching = medias.filter { ($0["type"] as? String)?.lowercased() == type.lowercased() }
+        guard !matching.isEmpty else { return nil }
+
+        for region in regionOrder {
+            if let hit = matching.first(where: { ($0["region"] as? String)?.lowercased() == region }),
+               let rawURL = hit["url"] as? String,
+               let url = URL(string: rawURL) {
+                return url
+            }
+        }
+        return matching.compactMap { ($0["url"] as? String).flatMap(URL.init(string:)) }.first
+    }
+}

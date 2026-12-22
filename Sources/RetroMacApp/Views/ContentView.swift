@@ -26,6 +26,15 @@ struct ContentView: View {
             GameInspectorView(viewModel: viewModel)
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 380)
         }
+        .sheet(isPresented: $viewModel.isImportSheetPresented) {
+            ROMImportSheet(viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.editingGame) { game in
+            GameEditorSheet(game: game, viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.isScrapeSheetPresented) {
+            ScrapeProgressSheet(viewModel: viewModel)
+        }
         .alert(
             "RetroMac",
             isPresented: Binding(
@@ -65,6 +74,55 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
+            Button {
+                viewModel.presentImportPicker()
+            } label: {
+                Label("导入", systemImage: "plus.square.on.square")
+            }
+            .help("导入 ROM 文件或文件夹 (⌘I)")
+
+            Button {
+                viewModel.scrapeMissingCoversInCurrentView()
+            } label: {
+                Label("刮削", systemImage: "sparkles")
+            }
+            .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
+            .help("为当前视图缺失封面的游戏联网刮削 (⌘⇧S)")
+
+            if !viewModel.availableGenres.isEmpty {
+                Menu {
+                    Button {
+                        viewModel.selectedGenre = nil
+                    } label: {
+                        HStack {
+                            Text("全部分类")
+                            if viewModel.selectedGenre == nil {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                    Divider()
+                    ForEach(viewModel.availableGenres, id: \.self) { genre in
+                        Button {
+                            viewModel.selectedGenre = genre
+                        } label: {
+                            HStack {
+                                Text(genre)
+                                if viewModel.selectedGenre == genre {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(
+                        viewModel.selectedGenre ?? "分类",
+                        systemImage: viewModel.selectedGenre == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
+                    )
+                }
+                .help("按类型/分类筛选")
+            }
+
             Menu {
                 Picker("排序方式", selection: $viewModel.sortOrder) {
                     ForEach(GameSortOrder.allCases) { order in

@@ -1,0 +1,224 @@
+import Foundation
+
+public enum ScraperProviderKind: String, Sendable, Codable, CaseIterable, Identifiable {
+    case igdb
+    case screenScraper
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .igdb:
+            return "IGDB (Twitch)"
+        case .screenScraper:
+            return "ScreenScraper"
+        }
+    }
+}
+
+public enum ScraperLanguagePreference: String, Sendable, Codable, CaseIterable, Identifiable {
+    case chineseFirst
+    case englishFirst
+    case original
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .chineseFirst:
+            return "中文优先"
+        case .englishFirst:
+            return "英文优先"
+        case .original:
+            return "原版 / 日版优先"
+        }
+    }
+}
+
+/// Persistent scraper settings stored at `~/Library/Application Support/RetroMac/scraper_config.json` (0600).
+public struct ScraperConfiguration: Sendable, Codable, Equatable {
+    public var provider: ScraperProviderKind
+    public var languagePreference: ScraperLanguagePreference
+    public var overwriteExistingMedia: Bool
+    public var overwriteExistingMetadata: Bool
+
+    public var igdbClientID: String
+    public var igdbClientSecret: String
+
+    public var screenScraperDevID: String
+    public var screenScraperDevPassword: String
+    public var screenScraperUsername: String
+    public var screenScraperPassword: String
+
+    public init(
+        provider: ScraperProviderKind = .igdb,
+        languagePreference: ScraperLanguagePreference = .chineseFirst,
+        overwriteExistingMedia: Bool = false,
+        overwriteExistingMetadata: Bool = false,
+        igdbClientID: String = "",
+        igdbClientSecret: String = "",
+        screenScraperDevID: String = "",
+        screenScraperDevPassword: String = "",
+        screenScraperUsername: String = "",
+        screenScraperPassword: String = ""
+    ) {
+        self.provider = provider
+        self.languagePreference = languagePreference
+        self.overwriteExistingMedia = overwriteExistingMedia
+        self.overwriteExistingMetadata = overwriteExistingMetadata
+        self.igdbClientID = igdbClientID
+        self.igdbClientSecret = igdbClientSecret
+        self.screenScraperDevID = screenScraperDevID
+        self.screenScraperDevPassword = screenScraperDevPassword
+        self.screenScraperUsername = screenScraperUsername
+        self.screenScraperPassword = screenScraperPassword
+    }
+
+    public static func defaultConfigURL(
+        fileManager: FileManager = .default
+    ) -> URL {
+        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
+        return base
+            .appendingPathComponent("RetroMac", isDirectory: true)
+            .appendingPathComponent("scraper_config.json", isDirectory: false)
+    }
+
+    public static func load(from url: URL = defaultConfigURL()) -> ScraperConfiguration {
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(ScraperConfiguration.self, from: data) else {
+            return ScraperConfiguration()
+        }
+        return decoded
+    }
+
+    public func save(to url: URL = defaultConfigURL(), fileManager: FileManager = .default) throws {
+        let parent = url.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: parent.path) {
+            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(self)
+        try data.write(to: url, options: .atomic)
+        try? fileManager.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: url.path)
+    }
+
+    public var hasActiveCredentials: Bool {
+        switch provider {
+        case .igdb:
+            return !igdbClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !igdbClientSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .screenScraper:
+            return !screenScraperDevID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !screenScraperDevPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+}
+
+public struct ScrapedArtworkURLs: Sendable, Equatable {
+    public var coverURL: URL?
+    public var box3DURL: URL?
+    public var screenshotURL: URL?
+    public var marqueeURL: URL?
+    public var fanartURL: URL?
+
+    public init(
+        coverURL: URL? = nil,
+        box3DURL: URL? = nil,
+        screenshotURL: URL? = nil,
+        marqueeURL: URL? = nil,
+        fanartURL: URL? = nil
+    ) {
+        self.coverURL = coverURL
+        self.box3DURL = box3DURL
+        self.screenshotURL = screenshotURL
+        self.marqueeURL = marqueeURL
+        self.fanartURL = fanartURL
+    }
+}
+
+public struct ScrapedGameResult: Sendable, Equatable {
+    public var name: String?
+    public var description: String?
+    public var rating: Double?
+    public var releaseDate: Date?
+    public var developer: String?
+    public var publisher: String?
+    public var genre: String?
+    public var players: String?
+    public var artwork: ScrapedArtworkURLs
+
+    public init(
+        name: String? = nil,
+        description: String? = nil,
+        rating: Double? = nil,
+        releaseDate: Date? = nil,
+        developer: String? = nil,
+        publisher: String? = nil,
+        genre: String? = nil,
+        players: String? = nil,
+        artwork: ScrapedArtworkURLs = ScrapedArtworkURLs()
+    ) {
+        self.name = name
+        self.description = description
+        self.rating = rating
+        self.releaseDate = releaseDate
+        self.developer = developer
+        self.publisher = publisher
+        self.genre = genre
+        self.players = players
+        self.artwork = artwork
+    }
+}
+
+public enum ScraperError: Error, LocalizedError, Equatable {
+    case missingCredentials(String)
+    case unsupportedSystem(String)
+    case notFound(String)
+    case httpError(Int, String)
+    case decodingError(String)
+    case writeLockedByESDE
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingCredentials(let detail):
+            return "未配置刮削器凭据：\(detail)"
+        case .unsupportedSystem(let system):
+            return "当前刮削器暂不支持机种：\(system)"
+        case .notFound(let title):
+            return "未找到匹配的游戏：\(title)"
+        case .httpError(let code, let message):
+            return "刮削请求失败（HTTP \(code)）：\(message)"
+        case .decodingError(let reason):
+            return "解析刮削响应失败：\(reason)"
+        case .writeLockedByESDE:
+            return GamelistStoreError.writeLockedByESDE.errorDescription
+        }
+    }
+}
+
+/// Abstracted HTTP transport so scraper providers can be fully unit-tested offline.
+public protocol HTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+public struct URLSessionHTTPTransport: HTTPTransport {
+    private let session: URLSession
+
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw ScraperError.httpError(-1, "无效的 HTTP 响应")
+        }
+        return (data, httpResponse)
+    }
+}
+
+public protocol MetadataScraperProvider: Sendable {
+    func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult
+}

@@ -1,8 +1,10 @@
 import RetroMacCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct CoverWallView: View {
     @Bindable var viewModel: LibraryViewModel
+    @State private var isDropTargeted = false
 
     private var columns: [GridItem] {
         [GridItem(.adaptive(minimum: viewModel.coverScale, maximum: viewModel.coverScale + 44), spacing: 20)]
@@ -39,6 +41,12 @@ struct CoverWallView: View {
                                 onToggleFavorite: {
                                     viewModel.toggleFavorite(for: game)
                                 },
+                                onEdit: {
+                                    viewModel.editingGame = game
+                                },
+                                onScrape: {
+                                    viewModel.scrapeGame(game)
+                                },
                                 onRevealInFinder: {
                                     viewModel.revealInFinder(game)
                                 }
@@ -50,6 +58,78 @@ struct CoverWallView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay {
+            if isDropTargeted {
+                dropOverlay
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleFileDrop(providers)
+        }
+    }
+
+    private var dropOverlay: some View {
+        ZStack {
+            Color.accentColor.opacity(0.10)
+            VStack(spacing: 12) {
+                Image(systemName: "square.and.arrow.down.on.square.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(Color.accentColor)
+                Text("松开以导入 ROM")
+                    .font(.title2.weight(.bold))
+                Text("支持单文件、多文件、文件夹以及 .cue/.bin、.m3u")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(28)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+            )
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+
+    private func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                let resolved: URL?
+                if let data = item as? Data {
+                    resolved = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let url = item as? URL {
+                    resolved = url
+                } else if let nsURL = item as? NSURL {
+                    resolved = nsURL as URL
+                } else {
+                    resolved = nil
+                }
+                if let resolved {
+                    lock.lock()
+                    urls.append(resolved)
+                    lock.unlock()
+                }
+            }
+        }
+
+        group.notify(queue: .main) {
+            lock.lock()
+            let finalURLs = urls
+            lock.unlock()
+            guard !finalURLs.isEmpty else { return }
+            Task { @MainActor in
+                viewModel.prepareImport(from: finalURLs)
+            }
+        }
+        return true
     }
 
     @ViewBuilder
@@ -91,6 +171,8 @@ private struct GameCoverTile: View {
     let onSelect: () -> Void
     let onLaunch: () -> Void
     let onToggleFavorite: () -> Void
+    let onEdit: () -> Void
+    let onScrape: () -> Void
     let onRevealInFinder: () -> Void
 
     @State private var isHovered = false
@@ -186,6 +268,18 @@ private struct GameCoverTile: View {
                     game.isFavorite ? "取消收藏" : "加入收藏",
                     systemImage: game.isFavorite ? "star.slash" : "star"
                 )
+            }
+
+            Button {
+                onEdit()
+            } label: {
+                Label("编辑游戏信息…", systemImage: "pencil")
+            }
+
+            Button {
+                onScrape()
+            } label: {
+                Label("刮削封面与信息", systemImage: "sparkles")
             }
 
             Divider()

@@ -93,15 +93,17 @@ RetroMac/
 ├── Package.swift                      # SwiftPM 配置 (macOS 14+)
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
-│   ├── RetroMacCore/                  # 纯 Foundation 核心库
+│   ├── RetroMacCore/                  # 纯 Foundation (+ CryptoKit) 核心库
+│   │   ├── Importing/                 # ROMImportClassifier / ROMImporter
 │   │   ├── Models/
 │   │   ├── Parsers/                   # es_settings / es_systems / es_find_rules / gamelist.xml
+│   │   ├── Scraping/                  # IGDB / ScreenScraper / ROMTitleCleaner / GameScraperService
 │   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard
 │   │   └── Support/                   # DemoLibraryGenerator
 │   └── RetroMacApp/                   # 原生 SwiftUI 桌面端
 │       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache
 │       ├── ViewModels/                # LibraryViewModel
-│       ├── Views/                     # Sidebar / CoverWall / Inspector / Settings / ContentView
+│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / Settings
 │       └── RetroMacApp.swift
 └── Tests/
     └── RetroMacCoreTests/             # XCTest 单元测试
@@ -112,8 +114,18 @@ RetroMac/
 ## 迭代路线
 
 - [x] **V1（MVP）**：ES-DE 数据源读取、OpenEmu 风格封面墙、双击唤起外部模拟器、游玩记录无损写回、一键切入 ES-DE 大屏模式、进程监听与写入锁、GitHub Actions CI/DMG 打包。
-- [ ] **V2（日常好用）**：拖拽 ROM 自动识别机种并归类（处理 `.iso`/`.chd`/`.cue+.bin` 歧义）、内置封面刮削（ScreenScraper / IGDB，结果直接落盘 `downloaded_media`）、桌面端直接编辑中文名/简介/分类。
+- [x] **V2（日常好用）**：
+  - 拖拽 ROM / 文件夹导入（`.cue`/`.bin`、`.m3u` 成组归类，ZIP/ISO/RVZ/BIN 光盘头识别，共有后缀弹窗确认，支持复制/移动与冲突策略）。
+  - 桌面端直接编辑中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与自定义封面（无损写回 ES-DE）。
+  - 内置封面与元数据刮削器（支持 **IGDB / Twitch** 与 **ScreenScraper**，自动识别 CRC/MD5/SHA1，支持中文优先，结果直接按 ES-DE 规范落盘 `downloaded_media` 与 `gamelist.xml`）。
 - [ ] **V3（进阶省心）**：常用 macOS 独立模拟器一键下载与版本检测、常用画质/全屏/手柄配置自动生成与同步。
+
+### 刮削器凭据配置
+
+前往「设置 → 刮削器」填写即可使用（凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`，权限 `0600`）：
+
+- **IGDB (Twitch)**：在 https://dev.twitch.tv 创建免费应用，填入 `Client ID` 与 `Client Secret`。
+- **ScreenScraper**：填入 `Dev ID` 与 `Dev Password`，可选填入个人账号以提升每日请求配额。
 
 ---
 

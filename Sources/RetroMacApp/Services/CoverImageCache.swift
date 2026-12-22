@@ -37,6 +37,10 @@ final class CoverImageCache: @unchecked Sendable {
         return loaded
     }
 
+    func remove(for url: URL) {
+        cache.removeObject(forKey: url as NSURL)
+    }
+
     func clear() {
         cache.removeAllObjects()
     }

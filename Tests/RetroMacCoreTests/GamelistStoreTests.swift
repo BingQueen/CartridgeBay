@@ -108,4 +108,58 @@ final class GamelistStoreTests: XCTestCase {
         XCTAssertEqual(GamelistStore.normalizeGamelistPath("././Game.sfc"), "Game.sfc")
         XCTAssertEqual(GamelistStore.normalizeGamelistPath("Game.sfc"), "Game.sfc")
     }
+
+    func testEditsMetadataFieldsAndClearsEmptyValuesLosslessly() throws {
+        let url = makeTempGamelistURL()
+        let parent = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+
+        let originalXML = """
+        <?xml version="1.0"?>
+        <gameList>
+          <game>
+            <path>./Kuroi Signal.sfc</path>
+            <name>Kuroi Signal</name>
+            <developer>Old Dev</developer>
+            <rating>0.50</rating>
+            <kidgame>true</kidgame>
+          </game>
+        </gameList>
+        """
+        try Data(originalXML.utf8).write(to: url)
+
+        let releaseDate = try XCTUnwrap(GamelistDateFormatter.parse("20240615T000000"))
+        try GamelistStore.applyUpdate(
+            GameMetadataUpdate(
+                name: "黑色信号",
+                description: "复古横向卷轴射击游戏。",
+                genre: "射击",
+                developer: "",
+                publisher: "Homebrew Press",
+                players: "1-2",
+                rating: 0.92,
+                releaseDate: releaseDate,
+                isFavorite: true
+            ),
+            forNormalizedPath: "Kuroi Signal.sfc",
+            defaultName: "Kuroi Signal",
+            in: url,
+            isWriteLocked: false
+        )
+
+        let xmlText = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(xmlText.contains("<kidgame>true</kidgame>"))
+
+        let record = try XCTUnwrap(GamelistStore.readRecords(from: url)["Kuroi Signal.sfc"])
+        XCTAssertEqual(record.name, "黑色信号")
+        XCTAssertEqual(record.description, "复古横向卷轴射击游戏。")
+        XCTAssertEqual(record.genre, "射击")
+        XCTAssertNil(record.developer)
+        XCTAssertEqual(record.publisher, "Homebrew Press")
+        XCTAssertEqual(record.players, "1-2")
+        XCTAssertEqual(record.rating ?? 0, 0.92, accuracy: 0.001)
+        XCTAssertEqual(record.releaseDate, releaseDate)
+        XCTAssertTrue(record.isFavorite)
+    }
 }

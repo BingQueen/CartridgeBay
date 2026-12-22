@@ -87,8 +87,10 @@ final class LibraryViewModel {
     var systems: [GameSystem] = []
     var games: [GameEntry] = []
     var findRules: FindRuleSet = ESFindRulesParser.builtInFallbackRules()
+    var scraperConfig: ScraperConfiguration
 
     var selectedFilter: SidebarFilter = .allGames
+    var selectedGenre: String?
     var selectedGameID: String?
     var searchText: String = ""
     var sortOrder: GameSortOrder {
@@ -107,6 +109,25 @@ final class LibraryViewModel {
     var isDemoMode: Bool = false
     var statusMessage: String?
     var alertMessage: String?
+
+    // V2: Drag-and-drop ROM import state
+    var pendingImportItems: [ImportItem] = []
+    var isImportSheetPresented: Bool = false
+    var isImporting: Bool = false
+
+    // V2: Metadata editor sheet
+    var editingGame: GameEntry?
+
+    // V2: Scraper progress state
+    var isScrapeSheetPresented: Bool = false
+    var isScraping: Bool = false
+    var scrapeProgressCurrent: Int = 0
+    var scrapeProgressTotal: Int = 0
+    var scrapeCurrentGameName: String = ""
+    var scrapeCurrentGameID: String?
+    var scrapeLog: [String] = []
+    @ObservationIgnored
+    private var scrapeTask: Task<Void, Never>?
 
     let processMonitor: ESDEProcessMonitor
     let launchService: GameLaunchService
@@ -139,6 +160,7 @@ final class LibraryViewModel {
             mediaOverride: mediaOverride,
             appOverride: appOverride
         )
+        self.scraperConfig = ScraperConfiguration.load()
 
         self.processMonitor = ESDEProcessMonitor()
         self.launchService = GameLaunchService()
@@ -161,6 +183,19 @@ final class LibraryViewModel {
             counts[game.systemName, default: 0] += 1
         }
         return counts
+    }
+
+    var availableGenres: [String] {
+        let set = Set(
+            games.compactMap { game -> String? in
+                guard !game.isHidden, let genre = game.genre?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !genre.isEmpty else {
+                    return nil
+                }
+                return genre
+            }
+        )
+        return set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var visibleGamesCount: Int {
@@ -187,6 +222,12 @@ final class LibraryViewModel {
             result = result.filter { $0.lastPlayed != nil }
         case .system(let name):
             result = result.filter { $0.systemName == name }
+        }
+
+        if let selectedGenre, !selectedGenre.isEmpty {
+            result = result.filter {
+                $0.genre?.localizedCaseInsensitiveCompare(selectedGenre) == .orderedSame
+            }
         }
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -278,6 +319,10 @@ final class LibraryViewModel {
             self.selectedGameID = nil
         }
 
+        if let selectedGenre, !availableGenres.contains(selectedGenre) {
+            self.selectedGenre = nil
+        }
+
         if games.isEmpty {
             statusMessage = "未在 \(paths.romsDirectory.path) 检测到游戏 ROM"
         } else {
@@ -304,6 +349,7 @@ final class LibraryViewModel {
         games = demo.games
         isDemoMode = true
         selectedFilter = .allGames
+        selectedGenre = nil
         selectedGameID = demo.games.first?.id
         statusMessage = "演示模式：展示 12 款原创示例游戏"
     }
@@ -314,7 +360,7 @@ final class LibraryViewModel {
         }
     }
 
-    // MARK: - Actions
+    // MARK: - Launch & Metadata Actions
 
     func launchGame(_ game: GameEntry) {
         if isDemoMode {
@@ -367,6 +413,257 @@ final class LibraryViewModel {
         }
     }
 
+    func saveGameEdits(
+        for game: GameEntry,
+        update: GameMetadataUpdate,
+        newCoverImageURL: URL?
+    ) {
+        guard ensureWritable() else { return }
+
+        var savedCoverURL: URL?
+        if let newCoverImageURL {
+            if isDemoMode {
+                savedCoverURL = newCoverImageURL
+            } else {
+                do {
+                    let imageData = try Data(contentsOf: newCoverImageURL)
+                    let ext = newCoverImageURL.pathExtension.isEmpty ? "png" : newCoverImageURL.pathExtension
+                    let destination = try MediaResolver.saveMediaData(
+                        imageData,
+                        mediaDirectory: paths.mediaDirectory,
+                        systemName: game.systemName,
+                        relativePath: game.relativePath,
+                        kind: .covers,
+                        fileExtension: ext,
+                        overwrite: true
+                    )
+                    if let oldCover = game.media.coverURL {
+                        CoverImageCache.shared.remove(for: oldCover)
+                    }
+                    CoverImageCache.shared.remove(for: destination)
+                    savedCoverURL = destination
+                } catch {
+                    alertMessage = "保存封面图片失败：\(error.localizedDescription)"
+                    return
+                }
+            }
+        }
+
+        applyMetadataUpdate(update, to: game) { entry in
+            if let name = update.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                entry.name = name
+            }
+            if let desc = update.description {
+                let trimmed = desc.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.description = trimmed.isEmpty ? nil : trimmed
+            }
+            if let genre = update.genre {
+                let trimmed = genre.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.genre = trimmed.isEmpty ? nil : trimmed
+            }
+            if let developer = update.developer {
+                let trimmed = developer.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.developer = trimmed.isEmpty ? nil : trimmed
+            }
+            if let publisher = update.publisher {
+                let trimmed = publisher.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.publisher = trimmed.isEmpty ? nil : trimmed
+            }
+            if let players = update.players {
+                let trimmed = players.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.players = trimmed.isEmpty ? nil : trimmed
+            }
+            if update.clearRating {
+                entry.rating = nil
+            } else if let rating = update.rating {
+                entry.rating = min(1.0, max(0.0, rating))
+            }
+            if update.clearReleaseDate {
+                entry.releaseDate = nil
+            } else if let date = update.releaseDate {
+                entry.releaseDate = date
+            }
+            if let fav = update.isFavorite {
+                entry.isFavorite = fav
+            }
+            if let savedCoverURL {
+                entry.media.coverURL = savedCoverURL
+            }
+        }
+        statusMessage = "已保存「\(update.name ?? game.name)」的修改"
+    }
+
+    // MARK: - V2: Drag-and-Drop ROM Import
+
+    func presentImportPicker() {
+        let panel = NSOpenPanel()
+        panel.title = "选择要导入的 ROM 文件或文件夹"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        prepareImport(from: panel.urls)
+    }
+
+    func prepareImport(from urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if isDemoMode {
+            alertMessage = "演示模式下不支持导入真实 ROM，请先点击侧边栏底部「退出演示」。"
+            return
+        }
+        if systems.isEmpty {
+            systems = ESSystemsParser.loadSystems(paths: paths)
+        }
+        let activeSystems = systems
+        Task {
+            let items = await Task.detached(priority: .userInitiated) {
+                ROMImportClassifier.prepareItems(from: urls, systems: activeSystems)
+            }.value
+            if items.isEmpty {
+                self.alertMessage = "未在所选内容中找到可导入的文件。"
+                return
+            }
+            self.pendingImportItems = items
+            self.isImportSheetPresented = true
+        }
+    }
+
+    func executeImport(
+        items: [ImportItem],
+        mode: ROMImportMode,
+        collisionPolicy: ROMCollisionPolicy
+    ) async {
+        isImporting = true
+        let activeSystems = systems
+        let result = await Task.detached(priority: .userInitiated) {
+            ROMImporter.importItems(
+                items,
+                systems: activeSystems,
+                mode: mode,
+                collisionPolicy: collisionPolicy
+            )
+        }.value
+
+        isImporting = false
+        isImportSheetPresented = false
+        pendingImportItems = []
+
+        await loadLibrary()
+
+        if result.failedItems.isEmpty {
+            statusMessage = "导入完成：新增 \(result.importedCount) 款，跳过 \(result.skippedCount) 款"
+        } else {
+            let firstErrors = result.failedItems.prefix(3).map { "\($0.fileName)：\($0.reason)" }.joined(separator: "\n")
+            alertMessage = "导入完成 \(result.importedCount) 款，跳过 \(result.skippedCount) 款，失败 \(result.failedItems.count) 款：\n\(firstErrors)"
+        }
+    }
+
+    // MARK: - V2: Scraper Actions
+
+    func saveScraperConfig(_ newConfig: ScraperConfiguration) {
+        scraperConfig = newConfig
+        do {
+            try newConfig.save()
+            statusMessage = "已保存刮削器设置"
+        } catch {
+            alertMessage = "保存刮削器设置失败：\(error.localizedDescription)"
+        }
+    }
+
+    func scrapeGame(_ game: GameEntry) {
+        scrapeGames([game])
+    }
+
+    func scrapeMissingCoversInCurrentView() {
+        let targets = filteredGames.filter { $0.media.coverURL == nil }
+        if targets.isEmpty {
+            statusMessage = "当前视图中的游戏均已有封面"
+            return
+        }
+        scrapeGames(targets)
+    }
+
+    func scrapeGames(_ targets: [GameEntry]) {
+        guard !targets.isEmpty else { return }
+        if isDemoMode {
+            alertMessage = "演示模式不支持联网刮削，请先切换回本地媒体库。"
+            return
+        }
+        if isESDERunning {
+            alertMessage = ScraperError.writeLockedByESDE.errorDescription
+            return
+        }
+        if !scraperConfig.hasActiveCredentials {
+            alertMessage = "请先在「设置 → 刮削器」中填写 \(scraperConfig.provider.title) 的 API 凭据。"
+            return
+        }
+        if isScraping {
+            isScrapeSheetPresented = true
+            return
+        }
+
+        isScraping = true
+        isScrapeSheetPresented = true
+        scrapeProgressCurrent = 0
+        scrapeProgressTotal = targets.count
+        scrapeCurrentGameName = targets.first?.name ?? ""
+        scrapeCurrentGameID = targets.first?.id
+        scrapeLog = []
+
+        let activePaths = paths
+        let activeConfig = scraperConfig
+        let lockState = processMonitor.writeLockState
+        let service = GameScraperService()
+
+        scrapeTask = Task {
+            var successCount = 0
+            var failCount = 0
+
+            for (index, target) in targets.enumerated() {
+                if Task.isCancelled {
+                    self.scrapeLog.append("⏹ 已取消刮削")
+                    break
+                }
+
+                self.scrapeCurrentGameName = target.name
+                self.scrapeCurrentGameID = target.id
+
+                do {
+                    let updated = try await service.scrapeAndSave(
+                        game: target,
+                        paths: activePaths,
+                        config: activeConfig,
+                        writeLockState: lockState
+                    )
+                    Self.invalidateCache(for: target.media)
+                    Self.invalidateCache(for: updated.media)
+
+                    if let idx = self.games.firstIndex(where: { $0.id == updated.id }) {
+                        self.games[idx] = updated
+                    }
+                    successCount += 1
+                    self.scrapeLog.append("✓ \(target.name) → \(updated.name)")
+                } catch {
+                    failCount += 1
+                    self.scrapeLog.append("✗ \(target.name)：\(error.localizedDescription)")
+                }
+
+                self.scrapeProgressCurrent = index + 1
+            }
+
+            self.isScraping = false
+            self.scrapeCurrentGameName = ""
+            self.scrapeCurrentGameID = nil
+            self.statusMessage = "刮削完成：成功 \(successCount) 款，未匹配/失败 \(failCount) 款"
+        }
+    }
+
+    func cancelScraping() {
+        scrapeTask?.cancel()
+    }
+
+    // MARK: - ES-DE & Finder
+
     func launchBigPicture() {
         Task {
             do {
@@ -393,6 +690,21 @@ final class LibraryViewModel {
     }
 
     // MARK: - Helpers
+
+    private static func invalidateCache(for media: GameMedia) {
+        let urls = [
+            media.coverURL,
+            media.box3DURL,
+            media.miximageURL,
+            media.screenshotURL,
+            media.titleScreenURL,
+            media.marqueeURL,
+            media.fanartURL
+        ]
+        for url in urls.compactMap({ $0 }) {
+            CoverImageCache.shared.remove(for: url)
+        }
+    }
 
     private func ensureWritable() -> Bool {
         if isDemoMode {

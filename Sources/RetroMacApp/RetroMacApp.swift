@@ -12,6 +12,27 @@ struct RetroMacApp: App {
         .defaultSize(width: 1220, height: 780)
         .commands {
             CommandMenu("媒体库") {
+                Button("导入 ROM…") {
+                    viewModel.presentImportPicker()
+                }
+                .keyboardShortcut("i", modifiers: .command)
+
+                Button("编辑选中游戏…") {
+                    if let selected = viewModel.selectedGame {
+                        viewModel.editingGame = selected
+                    }
+                }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(viewModel.selectedGame == nil || viewModel.isESDERunning)
+
+                Button("刮削缺失封面") {
+                    viewModel.scrapeMissingCoversInCurrentView()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
+
+                Divider()
+
                 Button("重新扫描媒体库") {
                     Task {
                         await viewModel.loadLibrary()

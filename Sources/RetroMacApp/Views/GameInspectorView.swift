@@ -71,6 +71,32 @@ struct GameInspectorView: View {
                         .help(game.isFavorite ? "取消收藏" : "加入收藏")
                     }
 
+                    HStack(spacing: 8) {
+                        Button {
+                            viewModel.editingGame = game
+                        } label: {
+                            Label("编辑信息", systemImage: "pencil")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isESDERunning)
+
+                        Button {
+                            viewModel.scrapeGame(game)
+                        } label: {
+                            if viewModel.scrapeCurrentGameID == game.id && viewModel.isScraping {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Label("刮削封面", systemImage: "sparkles")
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
+                    }
+
                     if viewModel.isESDERunning {
                         Label("ES-DE 正在运行，元数据暂时锁定为只读。", systemImage: "lock.fill")
                             .font(.caption)

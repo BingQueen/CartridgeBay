@@ -33,7 +33,7 @@ macOS has long lacked a free, open-source retro game frontend that feels genuine
 flowchart LR
   User["Keyboard / Controller"] --> Desktop["Desktop UI (Native SwiftUI)"]
   Desktop -->|"⌘⇧B Toggle & Hide"| ESDE["Big Picture (ES-DE.app)"]
-  Desktop -->|"Foundation.Process"| Emus["Standalone Emulators (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP)"]
+  Desktop -->|"Foundation.Process"| Emus["15 Standalone Emulators (RetroArch / Dolphin / PCSX2 / RPCS3 / Cemu / Azahar, etc.)"]
   Desktop <-->|"Lossless XMLDocument"| Data["ES-DE Single Source of Truth (~/ROMs · gamelist.xml · downloaded_media)"]
   ESDE <-->|"Write-locks desktop while running"| Data
   Emus -->|"Play count & time on exit"| Data
@@ -45,7 +45,7 @@ flowchart LR
 | **ROMs** | `~/ROMs/<system>/` | Recursive scan; automatically hides `.cue`/`.m3u` companion tracks; drag-and-drop import |
 | **Metadata** | `~/ES-DE/gamelists/<system>/gamelist.xml` | Lossless incremental updates via `XMLDocument` (preserves unknown tags & `<folder>` nodes) |
 | **Artwork** | `~/ES-DE/downloaded_media/<system>/` | Async cached rendering & saving (`covers > 3dboxes > miximages > screenshots > titlescreens`) |
-| **Launch Rules** | `es_systems.xml` & `es_find_rules.xml` | Merges bundled `ES-DE.app` rules with `~/ES-DE/custom_systems/` overrides |
+| **Launch Rules** | `es_systems.xml` & `es_find_rules.xml` | Merges bundled `ES-DE.app` rules (150+ systems) with `~/ES-DE/custom_systems/` overrides; falls back to **22 built-in systems** (including Saturn & PC Engine) without ES-DE |
 
 > **Write-Lock Safety**: `ESDEProcessMonitor` observes `ES-DE.app` via `NSWorkspace` notifications. While ES-DE is running, all local `gamelist.xml` writes are locked with an in-app banner; once ES-DE exits, metadata automatically reloads.
 
@@ -73,9 +73,9 @@ flowchart LR
   - Language preferences (*Chinese First*, *English First*, *Original*), automatic `CRC32` ROM checksum lookup, single or batch missing-cover scraping with cancellation.
   - Credentials stay strictly local at `~/Library/Application Support/RetroMac/scraper_config.json` (`0600`).
 - **Emulator Manager & RetroBat-Style Config Sync**
-  - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.
-  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config with automatic `.retromac.bak` backups and one-click restore.
-  - Built-in **Core & BIOS Health Check** (local-only, zero copyrighted files bundled): checks BIOS directories for DuckStation, RetroArch, PCSX2, Saturn, Flycast, PCE-CD, melonDS, and GBA plus installed RetroArch `.dylib` cores, with drag-and-drop BIOS auto-routing.
+  - Detects installed versions and checks upstream releases for **15 standalone emulators + ES-DE**; picks architecture-aware GitHub Release assets (`arm64` / `x86_64` / Universal) with `/releases/latest` 404 fallback, installs (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`), and removes quarantine attributes.
+  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config across **7 emulators** (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast) with automatic `.retromac.bak` backups and one-click restore.
+  - Built-in **Core & BIOS Health Check** (local-only, zero copyrighted files bundled): checks **8 BIOS targets** (DuckStation, RetroArch, PCSX2, Saturn, Flycast, PCE-CD, melonDS, and GBA) plus installed RetroArch `.dylib` cores, with drag-and-drop BIOS auto-routing.
 - **Save Manager & iCloud Symlink Sync**
   - Centralizes **12 save folders across 10 emulators** (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar, Flycast, and Vita3K) with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
 

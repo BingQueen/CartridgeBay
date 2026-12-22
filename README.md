@@ -33,7 +33,7 @@
 flowchart LR
   User["键鼠 / 手柄用户"] --> Desktop["桌面端 UI (SwiftUI 原生)"]
   Desktop -->|"⌘⇧B 一键切换 (自动隐藏)"| ESDE["大屏端 (ES-DE.app)"]
-  Desktop -->|"Process 静默启动"| Emus["外部独立模拟器 (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP)"]
+  Desktop -->|"Process 静默启动"| Emus["15 款外部独立模拟器 (RetroArch / Dolphin / PCSX2 / RPCS3 / Cemu / Azahar 等)"]
   Desktop <-->|"无损读写 (XMLDocument)"| Data["ES-DE 单一数据源 (~/ROMs · gamelist.xml · downloaded_media)"]
   ESDE <-->|"运行期间锁定桌面写入"| Data
   Emus -->|"退出自动统计时长与次数"| Data
@@ -45,7 +45,7 @@ flowchart LR
 | **ROM 文件** | `~/ROMs/<系统名>/` | 递归扫描展示；自动隐藏 `.cue`/`.m3u` 伴随轨，支持拖拽导入归类 |
 | **游戏元数据** | `~/ES-DE/gamelists/<系统名>/gamelist.xml` | `XMLDocument` **无损增量写回**，保留未知标签、`<folder>` 等节点 |
 | **封面与媒体** | `~/ES-DE/downloaded_media/<系统名>/` | 按 `covers > 3dboxes > miximages > screenshots > titlescreens` 优先级异步渲染与落盘 |
-| **启动规则** | `es_systems.xml` & `es_find_rules.xml` | 合并 `ES-DE.app` 内置规则与 `~/ES-DE/custom_systems/` 自定义覆盖 |
+| **启动规则** | `es_systems.xml` & `es_find_rules.xml` | 合并 `ES-DE.app` 内置规则（150+ 机种）与 `~/ES-DE/custom_systems/` 覆盖；未安装 ES-DE 时自动回退到 **22 个内置机种**（含 Saturn / PC Engine） |
 
 > **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启停。只要 ES-DE 正在运行，RetroMac 会**全局锁定本地 `gamelist.xml` 写入**并弹出只读提示；等 ES-DE 退出后自动重新读取刷新。
 
@@ -73,9 +73,9 @@ flowchart LR
   - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32` 校验和匹配，支持单款与批量缺失封面刮削及任务取消。
   - API 凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`（权限 `0600`）。
 - **模拟器与配置中心（RetroBat 模式）**
-  - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
-  - 安全预览并无损同步全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
-  - 内置**核心与 BIOS 体检**（纯本地检测，不附带版权文件）：扫描 DuckStation / RetroArch / PCSX2 / Saturn / Flycast / PCE-CD / melonDS / GBA BIOS 与 RetroArch `.dylib` 核心安装状态，支持拖入玩家自有 BIOS 文件自动归位。
+  - 内置 **15 款独立模拟器 + ES-DE** 的本地版本检测与上游更新查询，支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包及 `/releases/latest` 404 回退，自动解压安装到 `/Applications`（或 `~/Applications`）并清除 quarantine 属性。
+  - 安全预览并无损同步 **7 款模拟器**（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast）的全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
+  - 内置**核心与 BIOS 体检**（纯本地检测，不附带版权文件）：扫描 **8 项**常见 BIOS 目录（DuckStation / RetroArch / PCSX2 / Saturn / Flycast / PCE-CD / melonDS / GBA）与 RetroArch `.dylib` 核心安装状态，支持拖入玩家自有 BIOS 文件自动归位。
 - **存档集中管理与 iCloud 云同步**
   - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、RPCS3、Cemu、Azahar、Flycast、Vita3K 等 **10 款模拟器 / 12 处存档目录**，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
 
@@ -173,21 +173,23 @@ RetroMac/
 │   ├── Info.plist
 │   └── RetroMac.entitlements          # 显式关闭 App Sandbox
 ├── docs/assets/icon.png               # README 展示图标
+├── packaging/homebrew/retromac.rb     # Homebrew Cask 模板
 ├── Package.swift                      # SwiftPM 配置 (macOS 14+)
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
 │   ├── RetroMacCore/                  # 纯 Foundation 核心库
-│   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 无损补丁 / 配置同步
+│   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 配置同步 / 核心与 BIOS 体检
 │   │   ├── Importing/                 # ROM 魔数识别器 / 成组导入器
 │   │   ├── Models/
 │   │   ├── Parsers/                   # es_settings / es_systems / es_find_rules / gamelist.xml
-│   │   ├── Scraping/                  # IGDB / ScreenScraper / 标题清洗 / 哈希
-│   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard
-│   │   └── Support/                   # DemoLibraryGenerator
+│   │   ├── Saves/                     # SaveSyncService（快照备份与 iCloud 符号链接）
+│   │   ├── Scraping/                  # IGDB / ScreenScraper / 标题清洗 / CRC32
+│   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard / AppUpdateChecker
+│   │   └── Support/                   # DemoLibraryGenerator / RetroMacLocalization
 │   └── RetroMacApp/                   # 原生 SwiftUI 桌面端
-│       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache
+│       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache / GamepadNavigationService
 │       ├── ViewModels/                # LibraryViewModel
-│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / Settings
+│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / SaveManager / Settings
 │       └── RetroMacApp.swift
 └── Tests/
     └── RetroMacCoreTests/             # XCTest 单元测试套件

@@ -195,13 +195,18 @@ jobs:
           TAG_NAME: ${{ steps.version.outputs.tag_name }}
           DMG_NAME: ${{ steps.version.outputs.dmg_name }}
         run: |
-          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber
-          else
-            cat > release_notes.md <<'EOF'
+          cat > release_notes.md <<'EOF'
           ### 版本说明
 
-          本版本包含 V1–V4 全部核心功能与 5 语言原生本地化（简体中文 / 繁體中文 / English / 日本語 / 한국어，支持应用内即时切换），并在 v0.8.0 将内置托管模拟器从 6 款扩展至 **15 款独立模拟器 + ES-DE**（新增 RPCS3、Cemu、Azahar、melonDS、mGBA、Flycast、xemu、ares、Vita3K）：支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包与 `/releases/latest` 404 回退、**7 款模拟器**画质与手柄预设同步（新增 Azahar / Flycast）、**10 款模拟器 / 12 处存档目录**备份与 iCloud 同步、**20 个**内置回退机种、ROM 后缀与 IGDB / ScreenScraper 平台映射扩展。同时保持 SonarCloud Quality Gate `OK` 与 `RetroMacCore` 纯 `Foundation` 零第三方依赖。已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
+          RetroMac `v0.6.0` 为当前全功能汇总版：
+          - **核心与数据**：ES-DE 单一数据源封面墙、大屏模式切换与 `gamelist.xml` 写入锁、拖拽 ROM 三层识别与 `.cue`/`.m3u` 成组导入、无损元数据编辑、IGDB / ScreenScraper 刮削器、键盘与手柄导航、应用内更新检查。
+          - **5 语言原生本地化**：完整适配简体中文 / 繁體中文 / English / 日本語 / 한국어，支持应用内即时切换。
+          - **15 款独立模拟器 + ES-DE**：支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包与 `/releases/latest` 404 回退（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Snes9x / RPCS3 / Cemu / Azahar / melonDS / mGBA / Flycast / xemu / ares / Vita3K）。
+          - **配置与存档同步**：7 款模拟器画质/手柄预设无损同步（含 `.retromac.bak` 备份恢复），10 款模拟器 / 12 处存档目录快照备份与 iCloud 符号链接同步。
+          - **核心与 BIOS 体检**：纯本地检测 8 项常见 BIOS 目录与 RetroArch `.dylib` 核心安装状态，支持拖拽玩家自有 BIOS 文件自动归位（不内置也不提供任何版权文件）。
+          - **22 个内置回退机种**：未安装 ES-DE 时亦包含 Saturn / PC Engine 等 22 个机种规则；SonarCloud Quality Gate `OK`，`RetroMacCore` 纯 `Foundation` 零第三方依赖。
+
+          已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
 
           ### 安装说明（未公证社区构建）
 
@@ -211,6 +216,10 @@ jobs:
           xattr -cr /Applications/RetroMac.app
           ```
           EOF
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber
+            gh release edit "$TAG_NAME" --title "RetroMac $TAG_NAME" --notes-file release_notes.md
+          else
             if [[ "$TAG_NAME" == *-* ]]; then
               gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
                 --title "RetroMac $TAG_NAME" \
@@ -223,8 +232,8 @@ jobs:
                 --notes-file release_notes.md \
                 --generate-notes
             fi
-            rm -f release_notes.md
           fi
+          rm -f release_notes.md
 
       - name: Update Homebrew Tap (optional)
         if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')

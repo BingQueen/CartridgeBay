@@ -31,6 +31,7 @@ targets:
     platform: macOS
     sources:
       - path: Sources/RetroMacApp
+      - path: Config/Assets.xcassets
     dependencies:
       - target: RetroMacCore
         embed: true
@@ -45,7 +46,7 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/../Frameworks"

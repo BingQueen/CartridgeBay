@@ -1,0 +1,141 @@
+<div align="center">
+  <img src="docs/assets/icon.png" width="112" height="112" alt="RetroMac Icon" />
+  <h1>RetroMac</h1>
+  <p><strong>Native macOS retro game library & emulator frontend powered by ES-DE as the single source of truth</strong></p>
+  <p>OpenEmu-class desktop polish · RetroBat-style convenience · ES-DE Big Picture mode</p>
+  <p>
+    <a href="README.md">简体中文</a> · <strong>English</strong>
+  </p>
+  <p>
+    <a href="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
+    <a href="https://github.com/BingQueen/RetroMac/releases"><img src="https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver" alt="Latest Release" /></a>
+    <img src="https://img.shields.io/badge/macOS-14%2B%20Universal-111111?logo=apple" alt="macOS 14+ Universal" />
+    <img src="https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white" alt="Swift 5.9" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
+  </p>
+</div>
+
+---
+
+## Why RetroMac?
+
+macOS has long lacked a free, open-source retro game frontend that feels genuinely **native on the desktop**, **effortless to manage**, and **controller-ready on the couch**:
+
+- **Zero emulator-core maintenance**: Delegates emulation and Big Picture theming to RetroArch, standalone emulators, and `ES-DE.app`, avoiding licensing conflicts and solo-maintainer burnout.
+- **Single Source of Truth**: Directly reads and writes ES-DE's standard layout (`~/ROMs`, `gamelist.xml`, `downloaded_media`, `es_systems.xml`, `es_find_rules.xml`) instead of inventing a duplicate database.
+- **Pure native stack**: Built with Swift 5.9, SwiftUI, `Foundation`, and `CryptoKit` — zero third-party dependencies, distributed as a non-sandboxed Universal (`arm64` + `x86_64`) app.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Keyboard / Controller"] --> Desktop["Desktop UI (Native SwiftUI)"]
+  Desktop -->|"⌘⇧B Toggle & Hide"| ESDE["Big Picture (ES-DE.app)"]
+  Desktop -->|"Foundation.Process"| Emus["Standalone Emulators (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP)"]
+  Desktop <-->|"Lossless XMLDocument"| Data["ES-DE Single Source of Truth (~/ROMs · gamelist.xml · downloaded_media)"]
+  ESDE <-->|"Write-locks desktop while running"| Data
+  Emus -->|"Play count & time on exit"| Data
+```
+
+| Data Type | Path / File | RetroMac Responsibility |
+| :--- | :--- | :--- |
+| **Settings** | `~/ES-DE/settings/es_settings.xml` | Resolves `ROMDirectory` / `MediaDirectory` overrides (handles rootless ES-DE XML) |
+| **ROMs** | `~/ROMs/<system>/` | Recursive scan; automatically hides `.cue`/`.m3u` companion tracks; drag-and-drop import |
+| **Metadata** | `~/ES-DE/gamelists/<system>/gamelist.xml` | Lossless incremental updates via `XMLDocument` (preserves unknown tags & `<folder>` nodes) |
+| **Artwork** | `~/ES-DE/downloaded_media/<system>/` | Async cached rendering & saving (`covers > 3dboxes > miximages > screenshots > titlescreens`) |
+| **Launch Rules** | `es_systems.xml` & `es_find_rules.xml` | Merges bundled `ES-DE.app` rules with `~/ES-DE/custom_systems/` overrides |
+
+> **Write-Lock Safety**: `ESDEProcessMonitor` observes `ES-DE.app` via `NSWorkspace` notifications. While ES-DE is running, all local `gamelist.xml` writes are locked with an in-app banner; once ES-DE exits, metadata automatically reloads.
+
+---
+
+## Features
+
+- **OpenEmu-inspired Desktop Cover Wall**
+  - Sidebar slices (*All Games*, *Favorites*, *Recently Played*, and per-system counts), genre filtering, instant search, sorting, live cover scaling, and a native macOS 14 `.inspector` panel.
+  - Built-in **Demo Mode** with 12 fictional original titles (zero copyrighted first-party assets) so anyone can explore the UI immediately.
+- **Seamless ES-DE Big Picture Handoff & Launcher**
+  - Expands `%EMULATOR_*%`, `%CORE_*%`, `%ROM%`, `%STARTDIR%=%EMUDIR%`, `%EMUDIR%`, and strips directives like `%INJECT%=...` before launching via `Foundation.Process`.
+  - Records play count, elapsed minutes, and last-played timestamp automatically when an emulator exits.
+- **Drag-and-Drop ROM Classification & Import**
+  - Accepts single files, multi-selections, and folders; groups `.cue`/`.bin` and `.m3u` multi-disc bundles automatically.
+  - 3-tier classification: binary magic/archive inspection (Wii/GameCube `.iso`, `.rvz`, Mega Drive/PS1 `.bin`, ZIP local file headers) → unique extension match → confirmation sheet for ambiguous formats (`.chd`, `.iso`, `.zip`).
+- **Lossless Metadata Editor & Custom Covers**
+  - Edit display names (Unicode/CJK ready), genre, rating, release date, developer, publisher, player count, description, and custom cover artwork directly into ES-DE paths.
+- **Built-in Scraper (IGDB & ScreenScraper)**
+  - Language preferences (*Chinese First*, *English First*, *Original*), automatic `CRC32 / MD5 / SHA1` hashing, single or batch missing-cover scraping with cancellation.
+  - Credentials stay strictly local at `~/Library/Application Support/RetroMac/scraper_config.json` (`0600`).
+- **Emulator Manager & RetroBat-Style Config Sync**
+  - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.
+  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config with automatic `.retromac.bak` backups and one-click restore.
+
+---
+
+## Managed Emulators
+
+| Emulator / Frontend | Systems | Version Check | One-Click Install | Config Preset Sync |
+| :--- | :--- | :---: | :---: | :---: |
+| **ES-DE** | Big Picture Frontend | Local | Official page | — |
+| **RetroArch** | NES / SNES / GBA / N64 / MD / Arcade, etc. | ✅ | ✅ Metal Universal DMG | ✅ `retroarch.cfg` |
+| **Dolphin** | GameCube / Wii | ✅ | Official page | ✅ `Dolphin.ini` / `GFX.ini` |
+| **PCSX2** | PlayStation 2 | ✅ | ✅ GitHub Release | ✅ `PCSX2.ini` |
+| **DuckStation** | PlayStation 1 | ✅ | ✅ GitHub Release | ✅ `settings.ini` |
+| **PPSSPP** | PlayStation Portable | ✅ | Official page | ✅ `ppsspp.ini` |
+| **Snes9x** | Super Nintendo (Standalone) | ✅ | ✅ GitHub Release | — |
+
+---
+
+## Quick Start
+
+### Option 1: Download Prebuilt Universal DMG
+
+1. Grab `RetroMac-*.dmg` from [Releases](https://github.com/BingQueen/RetroMac/releases) or the latest [macOS CI workflow run](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) (`arm64` + `x86_64`, requires **macOS 14.0+**).
+2. Drag `RetroMac.app` into `/Applications`.
+3. Because community builds are currently ad-hoc signed (not notarized), run this once if Gatekeeper blocks first launch:
+
+```bash
+xattr -cr /Applications/RetroMac.app
+```
+
+### Option 2: Build from Source on macOS
+
+```bash
+# Run core unit tests via SwiftPM
+swift test
+
+# Generate the Xcode project and open it
+brew install xcodegen   # skip if already installed
+xcodegen generate
+open RetroMac.xcodeproj
+```
+
+### Scraper Credentials
+
+Configure credentials in **Settings → Scraper**:
+- **IGDB (Twitch)**: Create a free app at https://dev.twitch.tv and enter your `Client ID` and `Client Secret`.
+- **ScreenScraper**: Enter your `Dev ID` and `Dev Password` (account credentials optional for higher daily quotas).
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `⌘I` | Import ROM files or folders |
+| `⌘E` | Edit selected game metadata |
+| `⌘R` | Rescan ROMs and `gamelist.xml` |
+| `⌘⇧S` | Scrape missing covers in current view |
+| `⌘⇧E` | Open Emulator & Config Center |
+| `⌘⇧B` | Hide desktop window & launch ES-DE Big Picture |
+| `⌘⌥I` | Toggle inspector panel |
+
+---
+
+## Legal Disclaimer
+
+- RetroMac is **solely a local game launcher and library manager**.
+- This repository **does not contain, distribute, or link to** any game ROMs, BIOS files, firmware, decryption keys, or copyrighted third-party artwork.
+- Demo Mode uses exclusively fictional original titles.
+- Licensed under the [MIT License](LICENSE).

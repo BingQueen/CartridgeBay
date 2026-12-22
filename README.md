@@ -1,84 +1,135 @@
-# RetroMac
-
-[![macOS CI](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg)](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver)](https://github.com/BingQueen/RetroMac/releases)
-
-**Native macOS retro game library & emulator frontend powered by ES-DE as the single source of truth.**
-
-> OpenEmu 的桌面颜值 + RetroBat 的省心管理 + ES-DE 的大屏体验 — 免费、开源、非沙盒分发。
-
----
-
-## 核心架构
-
-RetroMac 采用三层设计，不维护底层模拟器核心，彻底避开协议纠纷与单人维护黑洞：
-
-1. **桌面端 UI（`RetroMacApp`，SwiftUI 原生，macOS 14+）**
-   - 键鼠友好的 OpenEmu 风格封面墙、侧边栏筛选、实时搜索、排序、封面缩放与右侧 `.inspector` 详情栏。
-   - 内置**演示模式**（12 款原创示例游戏，不含任何受版权保护的第三方第一方资源），零配置即可预览界面。
-2. **大屏端 UI（直接调用 `ES-DE.app`）**
-   - 点击工具栏「大屏模式」（或快捷键 `⌘⇧B`）时自动隐藏桌面端并唤起 `ES-DE.app`。
-   - ES-DE 退出后自动切回桌面端，并重新同步 `gamelist.xml`。
-3. **后台胶水层（`RetroMacCore`，纯 `Foundation` 模块）**
-   - 解析 `es_settings.xml`、`es_systems.xml`、`es_find_rules.xml`（自动合并 `ES-DE.app` 内置规则与 `~/ES-DE/custom_systems/` 自定义覆盖）。
-   - 解析 `%EMULATOR_*%`、`%CORE_*%`、`%ROM%`、`%STARTDIR%=%EMUDIR%` 等占位符并通过 `Foundation.Process` 静默唤起外部独立模拟器。
-   - 模拟器退出后自动记录游玩次数、累计时长与最近游玩时间。
+<div align="center">
+  <img src="docs/assets/icon.png" width="112" height="112" alt="RetroMac Icon" />
+  <h1>RetroMac</h1>
+  <p><strong>macOS 原生复古游戏整合与模拟器前端 — 以 ES-DE 为唯一数据源</strong></p>
+  <p>OpenEmu 的桌面颜值 · RetroBat 的省心管理 · ES-DE 的大屏体验</p>
+  <p>
+    <strong>简体中文</strong> · <a href="README.en.md">English</a>
+  </p>
+  <p>
+    <a href="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
+    <a href="https://github.com/BingQueen/RetroMac/releases"><img src="https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver" alt="Latest Release" /></a>
+    <img src="https://img.shields.io/badge/macOS-14%2B%20Universal-111111?logo=apple" alt="macOS 14+ Universal" />
+    <img src="https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white" alt="Swift 5.9" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
+  </p>
+</div>
 
 ---
 
-## 单一数据源原则（ES-DE）
+## 为什么做 RetroMac？
+
+在 macOS 上玩复古游戏，一直缺一个**既像原生 Mac 应用一样精致、又像 RetroBat 一样省心、同时还能无缝衔接手柄大屏体验**的开源前端：
+
+- **不碰底层核心维护**：把模拟核心与大屏主题生态交给 RetroArch / 独立模拟器 / ES-DE，彻底避开协议纠纷与单人维护黑洞。
+- **单一数据源，桌面与大屏零割裂**：直接读写 ES-DE 的 `~/ROMs`、`gamelist.xml`、`downloaded_media`、`es_systems.xml` 与 `es_find_rules.xml`，不维护第二套数据库。
+- **原生 SwiftUI · 零第三方依赖 · 非沙盒分发**：纯 `SwiftUI` + `Foundation`（+ `CryptoKit`），支持 `arm64 + x86_64` Universal 构建。
+
+---
+
+## 架构总览
+
+```mermaid
+flowchart LR
+  User["键鼠 / 手柄用户"] --> Desktop["桌面端 UI (SwiftUI 原生)"]
+  Desktop -->|"⌘⇧B 一键切换 (自动隐藏)"| ESDE["大屏端 (ES-DE.app)"]
+  Desktop -->|"Process 静默启动"| Emus["外部独立模拟器 (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP)"]
+  Desktop <-->|"无损读写 (XMLDocument)"| Data["ES-DE 单一数据源 (~/ROMs · gamelist.xml · downloaded_media)"]
+  ESDE <-->|"运行期间锁定桌面写入"| Data
+  Emus -->|"退出自动统计时长与次数"| Data
+```
 
 | 数据类型 | 复用路径 / 文件 | RetroMac 职责 |
 | :--- | :--- | :--- |
-| **配置文件** | `~/ES-DE/settings/es_settings.xml` | 读取 `ROMDirectory` / `MediaDirectory` 等覆盖路径（兼容无根节点 XML） |
-| **ROM 文件** | `~/ROMs/<系统名>/`（或 `es_settings.xml` 指定路径） | 递归扫描展示；支持子目录与双击启动 |
-| **游戏元数据** | `~/ES-DE/gamelists/<系统名>/gamelist.xml` | 使用 `XMLDocument` **无损增量写回**，保留未知标签、`<folder>` 与其他节点 |
-| **封面与媒体** | `~/ES-DE/downloaded_media/<系统名>/` | 按 `covers > 3dboxes > miximages > screenshots > titlescreens` 优先级异步缓存渲染 |
-| **启动规则** | `ES-DE.app/.../systems/macos/es_systems.xml` & `es_find_rules.xml` | 与 `~/ES-DE/custom_systems/` 合并解析各机种启动模板与模拟器路径 |
+| **配置文件** | `~/ES-DE/settings/es_settings.xml` | 读取 `ROMDirectory` / `MediaDirectory` 覆盖路径（兼容无根节点 XML） |
+| **ROM 文件** | `~/ROMs/<系统名>/` | 递归扫描展示；自动隐藏 `.cue`/`.m3u` 伴随轨，支持拖拽导入归类 |
+| **游戏元数据** | `~/ES-DE/gamelists/<系统名>/gamelist.xml` | `XMLDocument` **无损增量写回**，保留未知标签、`<folder>` 等节点 |
+| **封面与媒体** | `~/ES-DE/downloaded_media/<系统名>/` | 按 `covers > 3dboxes > miximages > screenshots > titlescreens` 优先级异步渲染与落盘 |
+| **启动规则** | `es_systems.xml` & `es_find_rules.xml` | 合并 `ES-DE.app` 内置规则与 `~/ES-DE/custom_systems/` 自定义覆盖 |
 
-> **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启动/退出事件。一旦检测到 ES-DE 正在运行，RetroMac 会**全局锁定本地 `gamelist.xml` 写入**并显示只读横幅；等 ES-DE 退出后自动重新读取刷新。
+> **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启停。只要 ES-DE 正在运行，RetroMac 会**全局锁定本地 `gamelist.xml` 写入**并弹出只读提示；等 ES-DE 退出后自动重新读取刷新。
 
 ---
 
-## 在 macOS 上构建与运行
+## 核心功能（V1 + V2 + V3）
 
-### 环境要求
-- macOS 14 (Sonoma) 或更高版本
-- Xcode 15+（Swift 5.9+）
-- 可选：[XcodeGen](https://github.com/yonaskolb/XcodeGen)（用于生成 `.xcodeproj`）
+- **OpenEmu 风格原生封面墙**
+  - 侧边栏按「全部游戏 / 我的收藏 / 最近游玩 / 机种」浏览，工具栏支持**分类筛选、实时搜索、多种排序、封面缩放**与右侧 `.inspector` 详情栏。
+  - 内置**演示模式**（12 款虚构原创示例条目，零受版权保护的第三方素材），空库也能一键体验。
+- **ES-DE 大屏无缝联动与启动胶水层**
+  - 解析 `%EMULATOR_*%`、`%CORE_*%`、`%ROM%`、`%STARTDIR%=%EMUDIR%` 等占位符（自动剥离 `%INJECT%=...` 等控制指令），通过 `Foundation.Process` 静默唤起外部模拟器。
+  - 模拟器退出后自动记录游玩次数、累计时长与最近游玩时间。
+- **拖拽 ROM 智能识别与成组导入**
+  - 支持拖入单文件、多文件、文件夹，自动把 `.cue`/`.bin`、`.m3u` 多碟文件绑定成组迁移。
+  - **三层识别**：光盘/卡带魔数与归档头检测（Wii/GC `.iso`、`.rvz`、Mega Drive/PS1 `.bin`、ZIP 内部文件头）→ 唯一后缀直判 → 共有后缀弹窗确认。
+- **桌面端无损编辑 + 自定义封面**
+  - 直接修改中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与封面图，原样写回 ES-DE 目录。
+- **内置封面与元数据刮削器（IGDB / ScreenScraper）**
+  - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32 / MD5 / SHA1`，支持单款与批量缺失封面刮削及任务取消。
+  - API 凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`（权限 `0600`）。
+- **模拟器与配置中心（RetroBat 模式）**
+  - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
+  - 安全预览并无损同步全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
 
-### 1. 运行核心单元测试（SwiftPM）
+---
+
+## 支持的模拟器矩阵
+
+| 模拟器 / 前端 | 覆盖机种 | 版本检测 | 一键安装 / 更新 | 配置预设同步 |
+| :--- | :--- | :---: | :---: | :---: |
+| **ES-DE** | 大屏手柄前端 | 本地检测 | 官网下载 | — |
+| **RetroArch** | NES / SNES / GBA / N64 / MD / Arcade 等 | ✅ | ✅ Metal Universal DMG | ✅ `retroarch.cfg` |
+| **Dolphin** | GameCube / Wii | ✅ | 官网下载 | ✅ `Dolphin.ini` / `GFX.ini` |
+| **PCSX2** | PlayStation 2 | ✅ | ✅ GitHub Release | ✅ `PCSX2.ini` |
+| **DuckStation** | PlayStation 1 | ✅ | ✅ GitHub Release | ✅ `settings.ini` |
+| **PPSSPP** | PlayStation Portable | ✅ | 官网下载 | ✅ `ppsspp.ini` |
+| **Snes9x** | Super Nintendo（独立版） | ✅ | ✅ GitHub Release | — |
+
+---
+
+## 快速开始
+
+### 方式一：下载预编译 Universal DMG
+
+1. 前往 [Releases](https://github.com/BingQueen/RetroMac/releases) 或最新 [Actions 构建](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) 下载 `RetroMac-*.dmg`（支持 Apple Silicon `arm64` 与 Intel `x86_64`，要求 **macOS 14.0+**）。
+2. 将 `RetroMac.app` 拖入 `/Applications`。
+3. 本构建为**未公证社区开源构建**（Ad-hoc 签名）。首次打开若被 macOS Gatekeeper 拦截，在终端执行：
 
 ```bash
-swift test
+xattr -cr /Applications/RetroMac.app
 ```
 
-### 2. 生成 Xcode 工程并运行应用
+### 方式二：在 macOS 本地源码编译
 
 ```bash
+# 运行核心库单元测试（SwiftPM）
+swift test
+
+# 生成 Xcode 工程并运行应用
 brew install xcodegen   # 如已安装可跳过
 xcodegen generate
 open RetroMac.xcodeproj
 ```
 
-或在命令行直接编译 Release 版：
+### 刮削器 API 凭据配置
 
-```bash
-xcodebuild -project RetroMac.xcodeproj -scheme RetroMac -configuration Release CODE_SIGNING_ALLOWED=NO build
-```
+前往「设置 → 刮削器」填入即可使用：
+- **IGDB (Twitch)**：在 https://dev.twitch.tv 注册免费应用，填入 `Client ID` 与 `Client Secret`。
+- **ScreenScraper**：填入 `Dev ID` 与 `Dev Password`；可选填入个人账号以提升每日请求配额。
 
-### 3. CI / 自动打包 DMG 与发版
+---
 
-仓库包含两条 GitHub Actions 流水线（均运行在 `macos-15`，编译 `arm64 + x86_64` Universal 二进制并执行由内向外的 Ad-hoc 签名校验）：
+## 常用快捷键
 
-- [`.github/workflows/macos-ci.yml`](.github/workflows/macos-ci.yml)：推送到 `main`、提交 PR 或手动触发时，执行 `swift test --parallel`、`xcodegen generate`、编译 Release `.app`，并上传 `RetroMac.dmg` 与 `.sha256` artifact（保留 14 天）。
-- [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）时，自动打包 `RetroMac-<version>-macOS.dmg` 及校验和并发布 GitHub Release（也支持手动 `workflow_dispatch` 进行演练构建）。
-
-> **提示（未公证社区构建）**：从 CI / Release 下载的 `RetroMac.app` 拖入 `/Applications` 后，若首次打开被 macOS Gatekeeper 拦截（提示“无法验证开发者”或“已损坏”），可在终端执行：
->
-> ```bash
-> xattr -cr /Applications/RetroMac.app
-> ```
+| 快捷键 | 功能 |
+| :--- | :--- |
+| `⌘I` | 导入 ROM 文件或文件夹 |
+| `⌘E` | 编辑当前选中游戏信息 |
+| `⌘R` | 重新扫描 ROM 与 `gamelist.xml` |
+| `⌘⇧S` | 批量刮削当前视图缺失封面 |
+| `⌘⇧E` | 打开模拟器与配置中心 |
+| `⌘⇧B` | 隐藏桌面端并进入 ES-DE 大屏模式 |
+| `⌘⌥I` | 显示 / 隐藏右侧详情栏 |
 
 ---
 
@@ -86,19 +137,23 @@ xcodebuild -project RetroMac.xcodeproj -scheme RetroMac -configuration Release C
 
 ```text
 RetroMac/
-├── .github/workflows/macos-ci.yml
+├── .github/workflows/
+│   ├── macos-ci.yml                   # Push / PR 持续集成与 DMG 打包
+│   └── release.yml                    # v* 标签自动发布（自动识别 --prerelease）
 ├── Config/
+│   ├── Assets.xcassets/               # macOS AppIcon 图标集
 │   ├── Info.plist
 │   └── RetroMac.entitlements          # 显式关闭 App Sandbox
+├── docs/assets/icon.png               # README 展示图标
 ├── Package.swift                      # SwiftPM 配置 (macOS 14+)
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
 │   ├── RetroMacCore/                  # 纯 Foundation (+ CryptoKit) 核心库
-│   │   ├── Emulators/                 # EmulatorCatalog / UpdateChecker / Installer / ConfigPatcher / ConfigSync
-│   │   ├── Importing/                 # ROMImportClassifier / ROMImporter
+│   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 无损补丁 / 配置同步
+│   │   ├── Importing/                 # ROM 魔数识别器 / 成组导入器
 │   │   ├── Models/
 │   │   ├── Parsers/                   # es_settings / es_systems / es_find_rules / gamelist.xml
-│   │   ├── Scraping/                  # IGDB / ScreenScraper / ROMTitleCleaner / GameScraperService
+│   │   ├── Scraping/                  # IGDB / ScreenScraper / 标题清洗 / 哈希
 │   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard
 │   │   └── Support/                   # DemoLibraryGenerator
 │   └── RetroMacApp/                   # 原生 SwiftUI 桌面端
@@ -107,28 +162,8 @@ RetroMac/
 │       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / Settings
 │       └── RetroMacApp.swift
 └── Tests/
-    └── RetroMacCoreTests/             # XCTest 单元测试
+    └── RetroMacCoreTests/             # XCTest 单元测试套件
 ```
-
----
-
-## 迭代路线
-
-- [x] **V1（MVP）**：ES-DE 数据源读取、OpenEmu 风格封面墙、双击唤起外部模拟器、游玩记录无损写回、一键切入 ES-DE 大屏模式、进程监听与写入锁、GitHub Actions CI/DMG 打包。
-- [x] **V2（日常好用）**：
-  - 拖拽 ROM / 文件夹导入（`.cue`/`.bin`、`.m3u` 成组归类，ZIP/ISO/RVZ/BIN 光盘头识别，共有后缀弹窗确认，支持复制/移动与冲突策略）。
-  - 桌面端直接编辑中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与自定义封面（无损写回 ES-DE）。
-  - 内置封面与元数据刮削器（支持 **IGDB / Twitch** 与 **ScreenScraper**，自动识别 CRC/MD5/SHA1，支持中文优先，结果直接按 ES-DE 规范落盘 `downloaded_media` 与 `gamelist.xml`）。
-- [x] **V3（进阶省心）**：
-  - 模拟器安装与更新中心（ES-DE、RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、Snes9x），自动检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 一键下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 隔离属性。
-  - RetroBat 风格统一配置预设同步：预览并无损注入 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP 的全屏、画面比例、3D 渲染倍率、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
-
-### 刮削器凭据配置
-
-前往「设置 → 刮削器」填写即可使用（凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`，权限 `0600`）：
-
-- **IGDB (Twitch)**：在 https://dev.twitch.tv 创建免费应用，填入 `Client ID` 与 `Client Secret`。
-- **ScreenScraper**：填入 `Dev ID` 与 `Dev Password`，可选填入个人账号以提升每日请求配额。
 
 ---
 

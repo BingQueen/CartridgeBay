@@ -1,5 +1,8 @@
 # RetroMac
 
+[![macOS CI](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg)](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver)](https://github.com/BingQueen/RetroMac/releases)
+
 **Native macOS retro game library & emulator frontend powered by ES-DE as the single source of truth.**
 
 > OpenEmu 的桌面颜值 + RetroBat 的省心管理 + ES-DE 的大屏体验 — 免费、开源、非沙盒分发。
@@ -64,9 +67,18 @@ open RetroMac.xcodeproj
 xcodebuild -project RetroMac.xcodeproj -scheme RetroMac -configuration Release CODE_SIGNING_ALLOWED=NO build
 ```
 
-### 3. CI / 自动打包 DMG
+### 3. CI / 自动打包 DMG 与发版
 
-仓库已包含 [`.github/workflows/macos-ci.yml`](.github/workflows/macos-ci.yml)：推送至 `main`、提交 PR、打 `v*` 标签或手动触发时，GitHub Actions 会在 `macos-15` runner 上自动执行 `swift test`、`xcodegen generate`、编译 Release `.app` 并打包上传 `RetroMac.dmg` artifact。
+仓库包含两条 GitHub Actions 流水线（均运行在 `macos-15`，编译 `arm64 + x86_64` Universal 二进制并执行由内向外的 Ad-hoc 签名校验）：
+
+- [`.github/workflows/macos-ci.yml`](.github/workflows/macos-ci.yml)：推送到 `main`、提交 PR 或手动触发时，执行 `swift test --parallel`、`xcodegen generate`、编译 Release `.app`，并上传 `RetroMac.dmg` 与 `.sha256` artifact（保留 14 天）。
+- [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）时，自动打包 `RetroMac-<version>-macOS.dmg` 及校验和并发布 GitHub Release（也支持手动 `workflow_dispatch` 进行演练构建）。
+
+> **提示（未公证社区构建）**：从 CI / Release 下载的 `RetroMac.app` 拖入 `/Applications` 后，若首次打开被 macOS Gatekeeper 拦截（提示“无法验证开发者”或“已损坏”），可在终端执行：
+>
+> ```bash
+> xattr -cr /Applications/RetroMac.app
+> ```
 
 ---
 

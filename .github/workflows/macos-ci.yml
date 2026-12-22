@@ -3,14 +3,20 @@ name: macOS CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
-    name: Build, Test & Package DMG
+    name: Build, Test & Package DMG (Universal)
     runs-on: macos-15
 
     steps:
@@ -36,33 +42,65 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build RetroMac.app (Release, unsigned)
+      - name: Build RetroMac.app (Release, Universal)
         run: |
           xcodebuild \
             -project RetroMac.xcodeproj \
             -scheme RetroMac \
             -configuration Release \
             -derivedDataPath build \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Package RetroMac.dmg
+      - name: Ad-hoc sign & verify RetroMac.app
         run: |
-          rm -rf dmg_stage RetroMac.dmg
+          APP_PATH="build/Build/Products/Release/RetroMac.app"
+          if [ -d "$APP_PATH/Contents/Frameworks/RetroMacCore.framework" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Frameworks/RetroMacCore.framework"
+          fi
+          codesign --force --sign - --entitlements Config/RetroMac.entitlements "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          lipo -archs "$APP_PATH/Contents/MacOS/RetroMac"
+
+      - name: Package RetroMac.dmg & SHA-256 checksum
+        run: |
+          rm -rf dmg_stage RetroMac.dmg RetroMac.dmg.sha256
           mkdir -p dmg_stage
           cp -R build/Build/Products/Release/RetroMac.app dmg_stage/
           ln -s /Applications dmg_stage/Applications
-          hdiutil create \
-            -volname "RetroMac" \
-            -srcfolder dmg_stage \
-            -ov \
-            -format UDZO \
-            RetroMac.dmg
+
+          SUCCESS=0
+          for attempt in 1 2 3; do
+            if hdiutil create \
+              -volname "RetroMac" \
+              -srcfolder dmg_stage \
+              -ov \
+              -format UDZO \
+              RetroMac.dmg; then
+              SUCCESS=1
+              break
+            fi
+            echo "hdiutil create failed on attempt ${attempt}, retrying..."
+            sleep 3
+          done
           rm -rf dmg_stage
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "Failed to create RetroMac.dmg after 3 attempts."
+            exit 1
+          fi
+
+          shasum -a 256 RetroMac.dmg > RetroMac.dmg.sha256
+          cat RetroMac.dmg.sha256
 
       - name: Upload RetroMac.dmg artifact
         uses: actions/upload-artifact@v4
         with:
           name: RetroMac-macOS-DMG
-          path: RetroMac.dmg
+          path: |
+            RetroMac.dmg
+            RetroMac.dmg.sha256
+          retention-days: 14
           if-no-files-found: error

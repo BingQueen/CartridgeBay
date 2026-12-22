@@ -74,51 +74,51 @@ public enum ESFindRulesParser {
             emulators: [
                 "RETROARCH": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/RetroArch.app", // NOSONAR
-                        "~/Applications/RetroArch.app" // NOSONAR
+                        "/Applications/RetroArch.app",
+                        "~/Applications/RetroArch.app"
                     ]),
                     FindRuleGroup(type: .systempath, entries: ["retroarch"])
                 ],
                 "DOLPHIN": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/Dolphin.app", // NOSONAR
-                        "~/Applications/Dolphin.app" // NOSONAR
+                        "/Applications/Dolphin.app",
+                        "~/Applications/Dolphin.app"
                     ]),
                     FindRuleGroup(type: .systempath, entries: ["dolphin-emu"])
                 ],
                 "PCSX2": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/PCSX2.app", // NOSONAR
-                        "/Applications/PCSX2-Qt.app", // NOSONAR
-                        "~/Applications/PCSX2.app" // NOSONAR
+                        "/Applications/PCSX2.app",
+                        "/Applications/PCSX2-Qt.app",
+                        "~/Applications/PCSX2.app"
                     ])
                 ],
                 "PPSSPP": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/PPSSPPSDL.app", // NOSONAR
-                        "/Applications/PPSSPP.app", // NOSONAR
-                        "~/Applications/PPSSPPSDL.app" // NOSONAR
+                        "/Applications/PPSSPPSDL.app",
+                        "/Applications/PPSSPP.app",
+                        "~/Applications/PPSSPPSDL.app"
                     ]),
                     FindRuleGroup(type: .systempath, entries: ["PPSSPPSDL", "ppsspp"])
                 ],
                 "DUCKSTATION": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/DuckStation.app", // NOSONAR
-                        "~/Applications/DuckStation.app" // NOSONAR
+                        "/Applications/DuckStation.app",
+                        "~/Applications/DuckStation.app"
                     ])
                 ],
                 "SNES9X": [
                     FindRuleGroup(type: .staticpath, entries: [
-                        "/Applications/Snes9x.app", // NOSONAR
-                        "~/Applications/Snes9x.app" // NOSONAR
+                        "/Applications/Snes9x.app",
+                        "~/Applications/Snes9x.app"
                     ])
                 ]
             ],
             cores: [
                 "RETROARCH": [
                     FindRuleGroup(type: .corepath, entries: [
-                        "~/Library/Application Support/RetroArch/cores", // NOSONAR
-                        "/Applications/RetroArch.app/Contents/Resources/cores" // NOSONAR
+                        "~/Library/Application Support/RetroArch/cores",
+                        "/Applications/RetroArch.app/Contents/Resources/cores"
                     ])
                 ]
             ]

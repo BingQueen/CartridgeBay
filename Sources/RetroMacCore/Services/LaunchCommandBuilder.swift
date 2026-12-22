@@ -73,7 +73,7 @@ public struct LaunchCommandBuilder {
         } else {
             let envPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
             var paths = envPath.split(separator: ":").map(String.init)
-            for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] where !paths.contains(extra) { // NOSONAR
+            for extra in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] where !paths.contains(extra) {
                 paths.append(extra)
             }
             self.searchPaths = paths

@@ -21,7 +21,7 @@ public struct GameMetadataUpdate: Sendable, Equatable {
     public var altEmulator: String?
     public var clearAltEmulator: Bool
 
-    public init(_ configure: (inout GameMetadataUpdate) -> Void = { _ in }) {
+    public init(_ configure: ((inout GameMetadataUpdate) -> Void)? = nil) {
         self.name = nil
         self.description = nil
         self.genre = nil
@@ -39,7 +39,7 @@ public struct GameMetadataUpdate: Sendable, Equatable {
         self.gameTimeMinutes = nil
         self.altEmulator = nil
         self.clearAltEmulator = false
-        configure(&self)
+        configure?(&self)
     }
 }
 

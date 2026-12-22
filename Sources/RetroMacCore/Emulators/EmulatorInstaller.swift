@@ -41,7 +41,7 @@ public struct InstallerToolPaths: Sendable, Equatable {
     public let xattrPath: String
 
     public init(
-        binDirectory: String = ["/usr", "bin"].joined(separator: "/"), // NOSONAR
+        binDirectory: String = ["/usr", "bin"].joined(separator: "/"),
         hdiutilPath: String? = nil,
         dittoPath: String? = nil,
         tarPath: String? = nil,

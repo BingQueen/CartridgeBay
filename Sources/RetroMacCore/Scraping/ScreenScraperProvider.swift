@@ -45,7 +45,7 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
             var comps = URLComponents()
             comps.scheme = "https"
             comps.host = "api.screenscraper.fr"
-            comps.path = "/api2/jeuInfos.php" // NOSONAR
+            comps.path = "/api2/jeuInfos.php"
             self.endpointURL = comps.url!
         }
     }

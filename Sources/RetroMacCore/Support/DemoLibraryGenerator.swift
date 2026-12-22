@@ -9,7 +9,7 @@ public enum DemoLibraryGenerator {
     }
 
     public static func makeDemoLibrary(
-        baseURL: URL = URL(fileURLWithPath: "/tmp/RetroMacDemo") // NOSONAR
+        baseURL: URL = URL(fileURLWithPath: "/tmp/RetroMacDemo")
     ) -> DemoData {
         let snes = GameSystem(
             name: "snes",

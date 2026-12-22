@@ -50,8 +50,8 @@ public enum EmulatorCatalog {
             displayName: "ES-DE",
             subtitle: "大屏手柄前端（Big Picture 模式）",
             appBundleNames: ["ES-DE.app"],
-            releaseSource: .downloadPageOnly(URL(string: "https://es-de.org/#Download")!), // NOSONAR
-            homepageURL: URL(string: "https://es-de.org/")!, // NOSONAR
+            releaseSource: .downloadPageOnly(URL(string: "https://es-de.org/#Download")!),
+            homepageURL: URL(string: "https://es-de.org/")!,
             supportsConfigSync: false
         ),
         ManagedEmulatorDescriptor(
@@ -60,7 +60,7 @@ public enum EmulatorCatalog {
             subtitle: "多机种核心引擎（NES / SNES / GBA / N64 / MD / Arcade）",
             appBundleNames: ["RetroArch.app"],
             releaseSource: .retroArchMetal(githubOwner: "libretro", githubRepo: "RetroArch"),
-            homepageURL: URL(string: "https://www.retroarch.com/")!, // NOSONAR
+            homepageURL: URL(string: "https://www.retroarch.com/")!,
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -71,9 +71,9 @@ public enum EmulatorCatalog {
             releaseSource: .githubTagWithDownloadPage(
                 owner: "dolphin-emu",
                 repo: "dolphin",
-                downloadPageURL: URL(string: "https://dolphin-emu.org/download/")! // NOSONAR
+                downloadPageURL: URL(string: "https://dolphin-emu.org/download/")!
             ),
-            homepageURL: URL(string: "https://dolphin-emu.org/")!, // NOSONAR
+            homepageURL: URL(string: "https://dolphin-emu.org/")!,
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -82,7 +82,7 @@ public enum EmulatorCatalog {
             subtitle: "Sony PlayStation 2",
             appBundleNames: ["PCSX2.app", "PCSX2-Qt.app"],
             releaseSource: .githubRelease(owner: "PCSX2", repo: "pcsx2", assetKeywords: ["macos"]),
-            homepageURL: URL(string: "https://pcsx2.net/")!, // NOSONAR
+            homepageURL: URL(string: "https://pcsx2.net/")!,
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -91,7 +91,7 @@ public enum EmulatorCatalog {
             subtitle: "Sony PlayStation 1",
             appBundleNames: ["DuckStation.app"],
             releaseSource: .githubRelease(owner: "stenzek", repo: "duckstation", assetKeywords: ["mac"]),
-            homepageURL: URL(string: "https://www.duckstation.org/")!, // NOSONAR
+            homepageURL: URL(string: "https://www.duckstation.org/")!,
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -102,9 +102,9 @@ public enum EmulatorCatalog {
             releaseSource: .githubTagWithDownloadPage(
                 owner: "hrydgard",
                 repo: "ppsspp",
-                downloadPageURL: URL(string: "https://www.ppsspp.org/download/")! // NOSONAR
+                downloadPageURL: URL(string: "https://www.ppsspp.org/download/")!
             ),
-            homepageURL: URL(string: "https://www.ppsspp.org/")!, // NOSONAR
+            homepageURL: URL(string: "https://www.ppsspp.org/")!,
             supportsConfigSync: true
         ),
         ManagedEmulatorDescriptor(
@@ -113,7 +113,7 @@ public enum EmulatorCatalog {
             subtitle: "Super Nintendo（轻量独立版）",
             appBundleNames: ["Snes9x.app"],
             releaseSource: .githubRelease(owner: "snes9xgit", repo: "snes9x", assetKeywords: ["mac", "osx"]),
-            homepageURL: URL(string: "https://www.snes9x.com/")!, // NOSONAR
+            homepageURL: URL(string: "https://www.snes9x.com/")!,
             supportsConfigSync: false
         )
     ]

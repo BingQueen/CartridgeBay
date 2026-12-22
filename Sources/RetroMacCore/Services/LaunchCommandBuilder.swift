@@ -109,10 +109,11 @@ public struct LaunchCommandBuilder {
         let fileInDir = game.relativePath
 
         for token in rawTokens {
-            if Self.controlDirectives.contains(token.uppercased()) {
+            let upperToken = token.uppercased()
+            if Self.controlDirectives.contains(upperToken) || upperToken.hasPrefix("%INJECT%=") {
                 continue
             }
-            if token.uppercased().hasPrefix("%STARTDIR%=") {
+            if upperToken.hasPrefix("%STARTDIR%=") {
                 workingDirToken = String(token.dropFirst("%STARTDIR%=".count))
                 continue
             }
@@ -146,12 +147,17 @@ public struct LaunchCommandBuilder {
             executableURL = resolveExecutable(from: ESDEPaths.expandTilde(in: rawExecutable, homeDirectory: homeDirectory))
         }
 
-        let arguments = Array(resolvedTokens.dropFirst())
+        let emuDir = executableURL.deletingLastPathComponent().path
+        let arguments = resolvedTokens.dropFirst().map { arg in
+            arg
+                .replacingOccurrences(of: "%EMUDIR%", with: emuDir)
+                .replacingOccurrences(of: "%GAMEDIR%", with: romDir)
+        }
         let workingDirectoryURL = workingDirToken.map { rawDir in
-            let emuDir = executableURL.deletingLastPathComponent().path
             let replaced = rawDir
                 .replacingOccurrences(of: "%EMUDIR%", with: emuDir)
                 .replacingOccurrences(of: "%ROMDIR%", with: romDir)
+                .replacingOccurrences(of: "%GAMEDIR%", with: romDir)
                 .replacingOccurrences(of: "%ROMPATH%", with: paths.romsDirectory.path)
                 .replacingOccurrences(of: "%ESPATH%", with: paths.esdeDataDirectory.path)
             return ESDEPaths.expandTilde(in: replaced, homeDirectory: homeDirectory)
@@ -170,7 +176,7 @@ public struct LaunchCommandBuilder {
         let tokens = tokenize(command.template)
         for token in tokens {
             let upper = token.uppercased()
-            if Self.controlDirectives.contains(upper) || upper.hasPrefix("%STARTDIR%=") {
+            if Self.controlDirectives.contains(upper) || upper.hasPrefix("%STARTDIR%=") || upper.hasPrefix("%INJECT%=") {
                 continue
             }
             if let placeholderName = extractPlaceholderName(in: token, prefix: "%EMULATOR_") {

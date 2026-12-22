@@ -90,6 +90,7 @@ final class EmulatorConfigSyncTests: XCTestCase {
         let pcsx2Text = try String(contentsOf: pcsx2URL, encoding: .utf8)
         XCTAssertTrue(pcsx2Text.contains("upscale_multiplier = 4"))
         XCTAssertTrue(pcsx2Text.contains("AspectRatio = 4:3"))
+        XCTAssertTrue(pcsx2Text.contains("VsyncEnable = 1"))
 
         let ppssppURL = fakeHome.appendingPathComponent(".config/ppsspp/PSP/SYSTEM/ppsspp.ini")
         let ppssppText = try String(contentsOf: ppssppURL, encoding: .utf8)

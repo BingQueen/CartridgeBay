@@ -32,7 +32,7 @@ struct RetroMacApp: App {
                 .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
 
                 Button("模拟器与配置中心…") {
-                    viewModel.isEmulatorManagerPresented = true
+                    viewModel.openEmulatorManager()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
 

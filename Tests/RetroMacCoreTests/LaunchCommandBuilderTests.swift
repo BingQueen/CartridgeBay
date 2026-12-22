@@ -158,4 +158,51 @@ final class LaunchCommandBuilderTests: XCTestCase {
             ["/Applications/My Emu.app", "--flag=hello world", "single quoted", "plain arg"]
         )
     }
+
+    func testStripsInjectDirectiveAndExpandsEmuDirInArguments() throws {
+        let existingFiles: Set<String> = [
+            "/Applications/DuckStation.app",
+            "/Applications/DuckStation.app/Contents/MacOS/DuckStation"
+        ]
+        let existingDirs: Set<String> = ["/Applications/DuckStation.app"]
+
+        let builder = LaunchCommandBuilder(
+            homeDirectory: home,
+            searchPaths: [],
+            fileExists: { existingFiles.contains($0) },
+            isDirectory: { existingDirs.contains($0) }
+        )
+
+        let system = GameSystem(
+            name: "psx",
+            fullName: "PlayStation",
+            romDirectory: paths.romsDirectory.appendingPathComponent("psx"),
+            extensions: [".chd"],
+            commands: [
+                EmulatorCommand(
+                    label: "DuckStation",
+                    template: "%INJECT%=%BASENAME%.esprefix %EMULATOR_DUCKSTATION% -cfg %EMUDIR%/custom.ini %ROM%"
+                )
+            ]
+        )
+        let game = GameEntry(
+            systemName: "psx",
+            romURL: paths.romsDirectory.appendingPathComponent("psx/Echo.chd"),
+            relativePath: "Echo.chd",
+            name: "Echo"
+        )
+
+        let command = try builder.build(
+            for: game,
+            system: system,
+            findRules: ESFindRulesParser.builtInFallbackRules(),
+            paths: paths
+        )
+
+        XCTAssertEqual(command.executableURL.path, "/Applications/DuckStation.app/Contents/MacOS/DuckStation")
+        XCTAssertEqual(
+            command.arguments,
+            ["-cfg", "/Applications/DuckStation.app/Contents/MacOS/custom.ini", "/Users/tester/ROMs/psx/Echo.chd"]
+        )
+    }
 }

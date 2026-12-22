@@ -135,6 +135,7 @@ final class LibraryViewModel {
     var isCheckingEmulatorUpdates: Bool = false
     var installingEmulatorID: String?
     var emulatorPresetProfile: EmulatorPresetProfile
+    var configSyncRevision: Int = 0
 
     let processMonitor: ESDEProcessMonitor
     let launchService: GameLaunchService
@@ -672,6 +673,17 @@ final class LibraryViewModel {
 
     // MARK: - V3: Emulator Manager & Preset Sync
 
+    func openEmulatorManager() {
+        if emulatorStatuses.isEmpty {
+            refreshLocalEmulatorStatuses()
+        }
+        isEmulatorManagerPresented = true
+        if let mainWindow = NSApp.windows.first(where: { $0.title == "RetroMac" }) {
+            mainWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
     func refreshLocalEmulatorStatuses() {
         let checker = EmulatorUpdateChecker()
         emulatorStatuses = checker.inspectAllLocal()
@@ -741,6 +753,7 @@ final class LibraryViewModel {
         try? profile.save()
 
         let outcome = EmulatorConfigSyncService().apply(profile: profile, emulatorIDs: emulatorIDs)
+        configSyncRevision += 1
         if outcome.failures.isEmpty {
             statusMessage = "已同步 \(outcome.updatedFiles.count) 个配置文件（新增备份 \(outcome.backedUpFiles.count) 个）"
         } else {
@@ -750,6 +763,7 @@ final class LibraryViewModel {
 
     func restoreEmulatorBackups(for emulatorIDs: [String]) {
         let count = EmulatorConfigSyncService().restoreBackups(for: emulatorIDs)
+        configSyncRevision += 1
         if count > 0 {
             statusMessage = "已恢复 \(count) 个原始模拟器配置文件备份"
         } else {

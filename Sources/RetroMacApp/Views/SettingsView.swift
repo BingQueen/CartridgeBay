@@ -136,7 +136,7 @@ private struct EmulatorsSettingsTab: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("打开模拟器与配置中心…") {
-                    viewModel.isEmulatorManagerPresented = true
+                    viewModel.openEmulatorManager()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)

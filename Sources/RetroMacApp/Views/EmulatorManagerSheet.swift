@@ -95,6 +95,12 @@ struct EmulatorManagerSheet: View {
         .task {
             if viewModel.emulatorStatuses.isEmpty {
                 viewModel.refreshLocalEmulatorStatuses()
+                let installedSupported = viewModel.emulatorStatuses
+                    .filter { $0.descriptor.supportsConfigSync && $0.installedAppURL != nil }
+                    .map(\.id)
+                if !installedSupported.isEmpty {
+                    selectedEmulatorIDs = Set(installedSupported)
+                }
             }
         }
     }
@@ -272,6 +278,7 @@ struct EmulatorManagerSheet: View {
     // MARK: - Presets Tab
 
     private var presetsTab: some View {
+        let _ = viewModel.configSyncRevision
         let plans = viewModel.buildConfigSyncPlans(
             profile: draftProfile,
             emulatorIDs: Array(selectedEmulatorIDs)

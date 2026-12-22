@@ -336,7 +336,7 @@ public struct EmulatorConfigSyncService: Sendable {
                 .init(section: "UI", key: "StartFullscreen", value: profile.launchFullscreen ? "true" : "false"),
                 .init(section: "EmuCore/GS", key: "AspectRatio", value: pcsx2Aspect),
                 .init(section: "EmuCore/GS", key: "upscale_multiplier", value: String(profile.internalResolutionScale.rawValue)),
-                .init(section: "EmuCore/GS", key: "VsyncEnable", value: profile.vsyncEnabled ? "true" : "false"),
+                .init(section: "EmuCore/GS", key: "VsyncEnable", value: profile.vsyncEnabled ? "1" : "0"),
                 .init(section: "InputSources", key: "SDL", value: profile.controllerAutoConfig ? "true" : "false")
             ]
             specs.append(
@@ -349,7 +349,7 @@ public struct EmulatorConfigSyncService: Sendable {
                         "[UI] StartFullscreen = \(profile.launchFullscreen)",
                         "[EmuCore/GS] AspectRatio = \(pcsx2Aspect)",
                         "[EmuCore/GS] upscale_multiplier = \(profile.internalResolutionScale.rawValue)x",
-                        "[EmuCore/GS] VsyncEnable = \(profile.vsyncEnabled)",
+                        "[EmuCore/GS] VsyncEnable = \(profile.vsyncEnabled ? "1" : "0")",
                         "[InputSources] SDL = \(profile.controllerAutoConfig)"
                     ]
                 )

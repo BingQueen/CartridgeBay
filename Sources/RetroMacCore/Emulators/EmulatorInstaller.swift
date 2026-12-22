@@ -249,11 +249,21 @@ public struct EmulatorInstaller: Sendable {
         } catch {
             throw EmulatorInstallError.extractionFailed("无法执行 \(executablePath)：\(error.localizedDescription)")
         }
-        process.waitUntilExit()
+
+        // Drain stdout and stderr concurrently to EOF before waitUntilExit() to avoid 64 KB pipe deadlocks.
+        var errData = Data()
+        let stderrGroup = DispatchGroup()
+        stderrGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            stderrGroup.leave()
+        }
 
         let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        stderrGroup.wait()
+        process.waitUntilExit()
+
         if process.terminationStatus != 0 {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
             let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             throw EmulatorInstallError.extractionFailed(
                 errText.isEmpty ? "命令退出码 \(process.terminationStatus)" : errText

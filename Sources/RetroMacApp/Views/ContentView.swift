@@ -93,7 +93,7 @@ struct ContentView: View {
             .help("为当前视图缺失封面的游戏联网刮削 (⌘⇧S)")
 
             Button {
-                viewModel.isEmulatorManagerPresented = true
+                viewModel.openEmulatorManager()
             } label: {
                 Label("模拟器", systemImage: "cpu")
             }

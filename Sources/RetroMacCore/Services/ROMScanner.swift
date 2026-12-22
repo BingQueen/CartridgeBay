@@ -44,7 +44,7 @@ public enum ROMScanner {
         }
 
         let rootComponents = romRoot.pathComponents
-        var results: [GameEntry] = []
+        var matchedFiles: [URL] = []
 
         for case let itemURL as URL in enumerator {
             guard let values = try? itemURL.resourceValues(forKeys: Set(resourceKeys)) else {
@@ -69,7 +69,17 @@ public enum ROMScanner {
             let ext = ".\(itemURL.pathExtension.lowercased())"
             guard system.extensions.contains(ext) else { continue }
 
-            let stdURL = itemURL.standardizedFileURL
+            matchedFiles.append(itemURL.standardizedFileURL)
+        }
+
+        // Hide companion files referenced by .m3u / .cue playlists so multi-track/multi-disc games appear once.
+        let hiddenCompanionPaths = collectReferencedCompanionPaths(from: matchedFiles)
+        var results: [GameEntry] = []
+
+        for stdURL in matchedFiles {
+            if hiddenCompanionPaths.contains(stdURL.path) {
+                continue
+            }
             let relativePath = computeRelativePath(from: rootComponents, to: stdURL.pathComponents)
             guard !relativePath.isEmpty else { continue }
 
@@ -96,6 +106,38 @@ public enum ROMScanner {
         }
 
         return results
+    }
+
+    private static func collectReferencedCompanionPaths(from files: [URL]) -> Set<String> {
+        var hidden: Set<String> = []
+        let presentPaths = Set(files.map(\.path))
+
+        for file in files where file.pathExtension.lowercased() == "m3u" {
+            for ref in ROMImportClassifier.parseM3UReferences(fileURL: file) {
+                let refPath = ref.standardizedFileURL.path
+                guard refPath != file.path, presentPaths.contains(refPath) else { continue }
+                hidden.insert(refPath)
+                if ref.pathExtension.lowercased() == "cue" {
+                    for subRef in ROMImportClassifier.parseCueReferences(fileURL: ref) {
+                        let subPath = subRef.standardizedFileURL.path
+                        if subPath != file.path && presentPaths.contains(subPath) {
+                            hidden.insert(subPath)
+                        }
+                    }
+                }
+            }
+        }
+
+        for file in files where file.pathExtension.lowercased() == "cue" {
+            for ref in ROMImportClassifier.parseCueReferences(fileURL: file) {
+                let refPath = ref.standardizedFileURL.path
+                if refPath != file.path && presentPaths.contains(refPath) {
+                    hidden.insert(refPath)
+                }
+            }
+        }
+
+        return hidden
     }
 
     /// Re-reads `gamelist.xml` for every system represented in `games` without re-walking ROM folders.

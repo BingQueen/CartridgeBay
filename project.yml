@@ -10,7 +10,7 @@ settings:
   base:
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.6.0"
+    MARKETING_VERSION: "0.6"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_LANGUAGE: en
 
@@ -39,6 +39,9 @@ targets:
         embed: true
     info:
       path: Config/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
     entitlements:
       path: Config/RetroMac.entitlements
     settings:

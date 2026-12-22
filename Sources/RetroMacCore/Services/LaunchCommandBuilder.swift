@@ -48,6 +48,7 @@ public struct LaunchCommandBuilder {
 
     public let homeDirectory: URL
     public let searchPaths: [String]
+    public let additionalAppDirectories: [URL]
     public let fileExists: PathCheck
     public let isDirectory: PathCheck
 
@@ -61,6 +62,7 @@ public struct LaunchCommandBuilder {
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         searchPaths: [String]? = nil,
+        additionalAppDirectories: [URL] = [],
         fileExists: @escaping PathCheck = { FileManager.default.fileExists(atPath: $0) },
         isDirectory: @escaping PathCheck = { path in
             var isDir: ObjCBool = false
@@ -68,6 +70,7 @@ public struct LaunchCommandBuilder {
         }
     ) {
         self.homeDirectory = homeDirectory
+        self.additionalAppDirectories = additionalAppDirectories.map(\.standardizedFileURL)
         if let searchPaths {
             self.searchPaths = searchPaths
         } else {
@@ -319,6 +322,20 @@ public struct LaunchCommandBuilder {
         let groups = findRules.emulatorRules(named: name)
         var searched: [String] = []
 
+        // Priority 1: Check bundled apps & portable emulators directories for matching `.app` bundles.
+        if !additionalAppDirectories.isEmpty {
+            let candidateAppNames = Self.extractAppBundleNames(from: groups)
+            for directory in additionalAppDirectories {
+                for appName in candidateAppNames {
+                    let appURL = directory.appendingPathComponent(appName, isDirectory: true)
+                    searched.append(appURL.path)
+                    if fileExists(appURL.path) {
+                        return resolveExecutable(from: appURL)
+                    }
+                }
+            }
+        }
+
         for group in groups {
             switch group.type {
             case .staticpath:
@@ -353,6 +370,23 @@ public struct LaunchCommandBuilder {
         }
 
         throw LaunchCommandError.emulatorNotFound(placeholder: placeholder, searchedPaths: searched)
+    }
+
+    private static func extractAppBundleNames(from groups: [FindRuleGroup]) -> [String] {
+        var names: [String] = []
+        var seen: Set<String> = []
+        for group in groups {
+            for entry in group.entries {
+                let components = entry.split(separator: "/")
+                for component in components where component.lowercased().hasSuffix(".app") {
+                    let name = String(component)
+                    if seen.insert(name.lowercased()).inserted {
+                        names.append(name)
+                    }
+                }
+            }
+        }
+        return names
     }
 
     private func resolveCoreToken(

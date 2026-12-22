@@ -202,4 +202,4 @@ RetroMac/
 - RetroMac **仅提供本地游戏启动与媒体库管理前端**。
 - 本仓库**不包含、不分发、也不提供**任何游戏 ROM、BIOS、固件、解密密钥或下载源链接。
 - 演示模式数据全部为虚构原创示例条目，不包含受版权保护的第三方商业游戏封面或商标。
-- 项目采用 [MIT License](LICENSE) 开源协议。
+- 项目采用 [MIT License](LICENSE) 开源协议；第三方模拟器与外部 API 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

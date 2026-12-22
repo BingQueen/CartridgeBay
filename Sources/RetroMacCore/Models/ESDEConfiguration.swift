@@ -23,17 +23,26 @@ public struct ESDEPaths: Sendable, Equatable {
     public var romsDirectory: URL
     public var mediaDirectory: URL
     public var esdeAppURL: URL
+    public var biosDirectory: URL?
+    public var emulatorsDirectory: URL?
+    public var savesDirectory: URL?
 
     public init(
         esdeDataDirectory: URL,
         romsDirectory: URL,
         mediaDirectory: URL,
-        esdeAppURL: URL = URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true)
+        esdeAppURL: URL = URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true),
+        biosDirectory: URL? = nil,
+        emulatorsDirectory: URL? = nil,
+        savesDirectory: URL? = nil
     ) {
         self.esdeDataDirectory = esdeDataDirectory.standardizedFileURL
         self.romsDirectory = romsDirectory.standardizedFileURL
         self.mediaDirectory = mediaDirectory.standardizedFileURL
         self.esdeAppURL = esdeAppURL.standardizedFileURL
+        self.biosDirectory = biosDirectory?.standardizedFileURL
+        self.emulatorsDirectory = emulatorsDirectory?.standardizedFileURL
+        self.savesDirectory = savesDirectory?.standardizedFileURL
     }
 
     /// Creates default macOS ES-DE paths, applying overrides from `es_settings.xml` when present.
@@ -42,7 +51,11 @@ public struct ESDEPaths: Sendable, Equatable {
         esdeDataDirectoryOverride: URL? = nil,
         romsDirectoryOverride: URL? = nil,
         mediaDirectoryOverride: URL? = nil,
-        esdeAppURLOverride: URL? = nil
+        esdeAppURLOverride: URL? = nil,
+        biosDirectoryOverride: URL? = nil,
+        emulatorsDirectoryOverride: URL? = nil,
+        bundledAppsDirectory: URL? = BundledAppsLocator.defaultDirectory,
+        fileManager: FileManager = .default
     ) -> ESDEPaths {
         let dataDir = esdeDataDirectoryOverride
             ?? homeDirectory.appendingPathComponent("ES-DE", isDirectory: true)
@@ -69,15 +82,101 @@ public struct ESDEPaths: Sendable, Equatable {
             resolvedMedia = dataDir.appendingPathComponent("downloaded_media", isDirectory: true)
         }
 
-        let resolvedAppURL = esdeAppURLOverride
-            ?? URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true)
+        let resolvedAppURL = resolveESDEAppURL(
+            override: esdeAppURLOverride,
+            bundledAppsDirectory: bundledAppsDirectory,
+            emulatorsDirectory: emulatorsDirectoryOverride,
+            homeDirectory: homeDirectory,
+            fileManager: fileManager
+        )
 
         return ESDEPaths(
             esdeDataDirectory: dataDir,
             romsDirectory: resolvedROMs,
             mediaDirectory: resolvedMedia,
-            esdeAppURL: resolvedAppURL
+            esdeAppURL: resolvedAppURL,
+            biosDirectory: biosDirectoryOverride,
+            emulatorsDirectory: emulatorsDirectoryOverride
         )
+    }
+
+    /// Creates Portable mode paths rooted at `rootDirectory`, with optional per-directory overrides.
+    public static func portablePaths(
+        rootDirectory: URL = PortableWorkspaceLayout.defaultRootDirectory(),
+        esdeDataDirectoryOverride: URL? = nil,
+        romsDirectoryOverride: URL? = nil,
+        mediaDirectoryOverride: URL? = nil,
+        esdeAppURLOverride: URL? = nil,
+        biosDirectoryOverride: URL? = nil,
+        emulatorsDirectoryOverride: URL? = nil,
+        savesDirectoryOverride: URL? = nil,
+        bundledAppsDirectory: URL? = BundledAppsLocator.defaultDirectory,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) -> ESDEPaths {
+        let layout = PortableWorkspaceLayout(rootDirectory: rootDirectory)
+        let dataDir = esdeDataDirectoryOverride ?? layout.esdeDataDirectory
+        let romsDir = romsDirectoryOverride ?? layout.romsDirectory
+        let mediaDir = mediaDirectoryOverride ?? dataDir.appendingPathComponent("downloaded_media", isDirectory: true)
+        let biosDir = biosDirectoryOverride ?? layout.biosDirectory
+        let emulatorsDir = emulatorsDirectoryOverride ?? layout.emulatorsDirectory
+        let savesDir = savesDirectoryOverride ?? layout.savesDirectory
+
+        let resolvedAppURL = resolveESDEAppURL(
+            override: esdeAppURLOverride,
+            bundledAppsDirectory: bundledAppsDirectory,
+            emulatorsDirectory: emulatorsDir,
+            homeDirectory: homeDirectory,
+            fileManager: fileManager
+        )
+
+        return ESDEPaths(
+            esdeDataDirectory: dataDir,
+            romsDirectory: romsDir,
+            mediaDirectory: mediaDir,
+            esdeAppURL: resolvedAppURL,
+            biosDirectory: biosDir,
+            emulatorsDirectory: emulatorsDir,
+            savesDirectory: savesDir
+        )
+    }
+
+    /// Resolves `ES-DE.app` in priority order:
+    /// explicit override → bundled inside `RetroMac.app` → portable/custom `emulators/` → `/Applications` → `~/Applications`.
+    public static func resolveESDEAppURL(
+        override: URL? = nil,
+        bundledAppsDirectory: URL? = BundledAppsLocator.defaultDirectory,
+        emulatorsDirectory: URL? = nil,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) -> URL {
+        if let override {
+            return override.standardizedFileURL
+        }
+        if let bundled = BundledAppsLocator.findBundledApp(
+            bundleNames: ["ES-DE.app"],
+            in: bundledAppsDirectory,
+            fileManager: fileManager
+        ) {
+            return bundled
+        }
+        if let emulatorsDirectory {
+            let portableApp = emulatorsDirectory.appendingPathComponent("ES-DE.app", isDirectory: true)
+            if fileManager.fileExists(atPath: portableApp.path) {
+                return portableApp.standardizedFileURL
+            }
+        }
+        let systemApp = URL(fileURLWithPath: "/Applications/ES-DE.app", isDirectory: true)
+        if fileManager.fileExists(atPath: systemApp.path) {
+            return systemApp
+        }
+        let userApp = homeDirectory
+            .appendingPathComponent("Applications", isDirectory: true)
+            .appendingPathComponent("ES-DE.app", isDirectory: true)
+        if fileManager.fileExists(atPath: userApp.path) {
+            return userApp.standardizedFileURL
+        }
+        return systemApp
     }
 
     /// Expands a leading `~` or `~/` using the provided home directory.

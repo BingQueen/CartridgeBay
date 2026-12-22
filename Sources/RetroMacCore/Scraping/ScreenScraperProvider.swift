@@ -184,10 +184,42 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
         )
     }
 
+    private static func resolvedDefaultLanguage() -> AppLanguage {
+        let active = RetroMacL10n.shared.language
+        if active != .system {
+            return active
+        }
+        let preferred = (Locale.preferredLanguages.first ?? "en").lowercased()
+        if preferred.hasPrefix("zh-hant") || preferred.hasPrefix("zh-tw") || preferred.hasPrefix("zh-hk") {
+            return .zhHant
+        }
+        if preferred.hasPrefix("zh") {
+            return .zhHans
+        }
+        if preferred.hasPrefix("ja") {
+            return .ja
+        }
+        if preferred.hasPrefix("ko") {
+            return .ko
+        }
+        return .en
+    }
+
     private static func regionPriority(for preference: ScraperLanguagePreference) -> [String] {
         switch preference {
-        case .chineseFirst:
-            return ["cn", "tw", "hk", "asi", "us", "wor", "eu", "jp"]
+        case .defaultLanguageFirst:
+            switch resolvedDefaultLanguage() {
+            case .zhHans, .system:
+                return ["cn", "tw", "hk", "asi", "us", "wor", "eu", "jp"]
+            case .zhHant:
+                return ["tw", "hk", "cn", "asi", "us", "wor", "eu", "jp"]
+            case .ja:
+                return ["jp", "asi", "wor", "us", "eu", "cn", "tw"]
+            case .ko:
+                return ["kr", "asi", "us", "wor", "jp", "eu", "cn"]
+            case .en:
+                return ["us", "wor", "eu", "uk", "jp", "cn", "tw"]
+            }
         case .englishFirst:
             return ["us", "wor", "eu", "uk", "jp", "cn", "tw"]
         case .original:
@@ -197,8 +229,17 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
 
     private static func languagePriority(for preference: ScraperLanguagePreference) -> [String] {
         switch preference {
-        case .chineseFirst:
-            return ["zh", "cn", "en", "jp", "fr", "es"]
+        case .defaultLanguageFirst:
+            switch resolvedDefaultLanguage() {
+            case .zhHans, .zhHant, .system:
+                return ["zh", "cn", "en", "jp", "fr", "es"]
+            case .ja:
+                return ["jp", "ja", "en", "zh", "fr", "es"]
+            case .ko:
+                return ["ko", "kr", "en", "jp", "zh", "fr"]
+            case .en:
+                return ["en", "jp", "zh", "cn", "fr", "es"]
+            }
         case .englishFirst:
             return ["en", "zh", "cn", "jp", "fr", "es"]
         case .original:

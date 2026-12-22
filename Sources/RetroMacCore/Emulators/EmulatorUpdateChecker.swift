@@ -82,7 +82,7 @@ public enum VersionComparator {
 }
 
 /// Inspects locally installed macOS `.app` emulators and queries upstream release APIs for updates.
-public struct EmulatorUpdateChecker: Sendable {
+public struct EmulatorUpdateChecker: @unchecked Sendable {
     private let transport: HTTPTransport
     private let searchDirectories: [URL]
     private let fileManager: FileManager
@@ -113,6 +113,8 @@ public struct EmulatorUpdateChecker: Sendable {
             defaultPageURL = url
         case .githubTagWithDownloadPage(_, _, let url):
             defaultPageURL = url
+        case .homebrewCask(_, let url):
+            defaultPageURL = url
         default:
             defaultPageURL = descriptor.homepageURL
         }
@@ -130,6 +132,21 @@ public struct EmulatorUpdateChecker: Sendable {
         descriptors.map { inspectLocal(descriptor: $0) }
     }
 
+    private static let homebrewCaskFallbackTokens: [String: String] = [
+        "retroarch": "retroarch-metal",
+        "pcsx2": "pcsx2",
+        "duckstation": "duckstation",
+        "snes9x": "snes9x",
+        "rpcs3": "rpcs3",
+        "cemu": "cemu",
+        "azahar": "azahar",
+        "melonds": "melonds",
+        "mgba": "mgba",
+        "flycast": "flycast",
+        "xemu": "xemu",
+        "ares": "ares"
+    ]
+
     /// Inspects local install and fetches upstream version/download info for a single emulator.
     public func checkStatus(for descriptor: ManagedEmulatorDescriptor) async -> EmulatorStatus {
         var status = inspectLocal(descriptor: descriptor)
@@ -141,34 +158,65 @@ public struct EmulatorUpdateChecker: Sendable {
                 status.updateState = status.installedAppURL == nil ? .notInstalled : .installedUnknownRemote
 
             case .githubRelease(let owner, let repo, let assetKeywords):
-                let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
-                status.latestVersion = release.tagName
-                status.releasePageURL = release.htmlURL
-                status.directDownloadURL = Self.pickBestMacOSAsset(
-                    from: release.assets,
-                    keywords: assetKeywords
-                )
-                status.updateState = Self.computeUpdateState(
-                    installedAppURL: status.installedAppURL,
-                    localVersion: status.installedVersion,
-                    remoteVersion: release.tagName
-                )
+                do {
+                    let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
+                    status.latestVersion = release.tagName
+                    status.releasePageURL = release.htmlURL
+                    status.directDownloadURL = Self.pickBestMacOSAsset(
+                        from: release.assets,
+                        keywords: assetKeywords
+                    )
+                    status.updateState = Self.computeUpdateState(
+                        installedAppURL: status.installedAppURL,
+                        localVersion: status.installedVersion,
+                        remoteVersion: release.tagName
+                    )
+                } catch {
+                    if let fallbackToken = Self.homebrewCaskFallbackTokens[descriptor.id],
+                       let cask = try? await fetchHomebrewCask(token: fallbackToken) {
+                        status.latestVersion = cask.version
+                        status.releasePageURL = descriptor.homepageURL
+                        status.directDownloadURL = cask.downloadURL
+                        status.updateState = Self.computeUpdateState(
+                            installedAppURL: status.installedAppURL,
+                            localVersion: status.installedVersion,
+                            remoteVersion: cask.version
+                        )
+                    } else {
+                        throw error
+                    }
+                }
 
             case .retroArchMetal(let owner, let repo):
-                let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
-                let cleanVersion = VersionComparator.normalize(release.tagName)
-                status.latestVersion = release.tagName
-                status.releasePageURL = release.htmlURL
-                if !cleanVersion.isEmpty {
-                    status.directDownloadURL = URL(
-                        string: "https://buildbot.libretro.com/stable/\(cleanVersion)/apple/osx/universal/RetroArch_Metal.dmg"
+                do {
+                    let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
+                    let cleanVersion = VersionComparator.normalize(release.tagName)
+                    status.latestVersion = release.tagName
+                    status.releasePageURL = release.htmlURL
+                    if !cleanVersion.isEmpty {
+                        status.directDownloadURL = URL(
+                            string: "https://buildbot.libretro.com/stable/\(cleanVersion)/apple/osx/universal/RetroArch_Metal.dmg"
+                        )
+                    }
+                    status.updateState = Self.computeUpdateState(
+                        installedAppURL: status.installedAppURL,
+                        localVersion: status.installedVersion,
+                        remoteVersion: release.tagName
                     )
+                } catch {
+                    if let cask = try? await fetchHomebrewCask(token: "retroarch-metal") {
+                        status.latestVersion = cask.version
+                        status.releasePageURL = descriptor.homepageURL
+                        status.directDownloadURL = cask.downloadURL
+                        status.updateState = Self.computeUpdateState(
+                            installedAppURL: status.installedAppURL,
+                            localVersion: status.installedVersion,
+                            remoteVersion: cask.version
+                        )
+                    } else {
+                        throw error
+                    }
                 }
-                status.updateState = Self.computeUpdateState(
-                    installedAppURL: status.installedAppURL,
-                    localVersion: status.installedVersion,
-                    remoteVersion: release.tagName
-                )
 
             case .githubTagWithDownloadPage(let owner, let repo, let downloadPageURL):
                 let release = try await fetchLatestGitHubRelease(owner: owner, repo: repo)
@@ -179,6 +227,17 @@ public struct EmulatorUpdateChecker: Sendable {
                     installedAppURL: status.installedAppURL,
                     localVersion: status.installedVersion,
                     remoteVersion: release.tagName
+                )
+
+            case .homebrewCask(let token, let downloadPageURL):
+                let cask = try await fetchHomebrewCask(token: token)
+                status.latestVersion = cask.version
+                status.releasePageURL = downloadPageURL
+                status.directDownloadURL = cask.downloadURL
+                status.updateState = Self.computeUpdateState(
+                    installedAppURL: status.installedAppURL,
+                    localVersion: status.installedVersion,
+                    remoteVersion: cask.version
                 )
             }
         } catch {
@@ -341,6 +400,77 @@ public struct EmulatorUpdateChecker: Sendable {
         }
 
         return chosen
+    }
+
+    // MARK: - Homebrew Cask JSON API Parsing
+
+    struct HomebrewCaskRelease: Equatable {
+        let version: String
+        let downloadURL: URL
+    }
+
+    private func fetchHomebrewCask(token: String) async throws -> HomebrewCaskRelease {
+        guard let url = URL(string: "https://formulae.brew.sh/api/cask/\(token).json") else {
+            throw ScraperError.decodingError("Invalid Homebrew Cask API URL")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await transport.send(request)
+        guard (200...299).contains(response.statusCode) else {
+            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.cask.apiFailed", "获取官方下载信息失败"))
+        }
+
+        guard let parsed = Self.parseHomebrewCask(data: data) else {
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.cask.badJSON", "官方下载信息格式异常"))
+        }
+        return parsed
+    }
+
+    static func parseHomebrewCask(
+        data: Data,
+        preferArm64: Bool = hostIsArm64
+    ) -> HomebrewCaskRelease? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        var resolvedVersion = (json["version"] as? String) ?? ""
+        var resolvedURLString = json["url"] as? String
+
+        if let variations = json["variations"] as? [String: [String: Any]] {
+            let preferredKeys: [String]
+            if preferArm64 {
+                preferredKeys = ["arm64_tahoe", "arm64_sequoia", "arm64_sonoma", "arm64_ventura"]
+            } else {
+                preferredKeys = ["tahoe", "sequoia", "sonoma", "ventura"]
+            }
+
+            let matchingVariation: [String: Any]? = preferredKeys.compactMap { variations[$0] }.first
+                ?? variations.first(where: { key, _ in
+                    preferArm64 ? key.hasPrefix("arm64_") : !key.hasPrefix("arm64_")
+                })?.value
+
+            if let matchingVariation {
+                if let varURL = matchingVariation["url"] as? String, !varURL.isEmpty {
+                    resolvedURLString = varURL
+                }
+                if let varVersion = matchingVariation["version"] as? String, !varVersion.isEmpty {
+                    resolvedVersion = varVersion
+                }
+            }
+        }
+
+        guard let urlString = resolvedURLString,
+              let downloadURL = URL(string: urlString),
+              !resolvedVersion.isEmpty else {
+            return nil
+        }
+
+        let cleanVersion = resolvedVersion.split(separator: ",").first.map(String.init) ?? resolvedVersion
+        return HomebrewCaskRelease(version: cleanVersion, downloadURL: downloadURL)
     }
 
     static func pickBestMacOSAsset(

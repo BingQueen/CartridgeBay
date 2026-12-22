@@ -282,7 +282,7 @@
 "scrape.subtitle" = "Provider: %@ · Language: %@";
 "scraper.lang.enFirst" = "English First";
 "scraper.lang.original" = "Original / Japanese First";
-"scraper.lang.zhFirst" = "Chinese First";
+"scraper.lang.defaultFirst" = "Default Language First";
 "settings.autoCheckUpdates" = "Automatically check for RetroMac updates";
 "settings.autoFromSettings" = "Auto-detect from es_settings.xml";
 "settings.checkNow" = "Check Now";

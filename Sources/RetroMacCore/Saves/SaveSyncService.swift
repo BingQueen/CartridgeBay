@@ -155,7 +155,7 @@ public enum SaveSyncError: Error, LocalizedError, Equatable {
 }
 
 /// Manages emulator save inspection, timestamped local backups, and zero-data-loss iCloud/Cloud symlinks.
-public struct SaveSyncService: Sendable {
+public struct SaveSyncService: @unchecked Sendable {
     private let homeDirectory: URL
     private let fileManager: FileManager
 

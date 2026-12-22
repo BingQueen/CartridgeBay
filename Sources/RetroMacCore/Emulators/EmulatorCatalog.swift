@@ -8,6 +8,8 @@ public enum EmulatorReleaseSource: Sendable, Equatable {
     case retroArchMetal(githubOwner: String, githubRepo: String)
     /// Checks latest version tag on GitHub, opening the official download page for installation.
     case githubTagWithDownloadPage(owner: String, repo: String, downloadPageURL: URL)
+    /// Reads latest version and direct macOS archive/DMG URL from the official Homebrew Cask JSON API.
+    case homebrewCask(token: String, downloadPageURL: URL)
     /// Opens the official download page directly (no automated API check).
     case downloadPageOnly(URL)
 }
@@ -24,6 +26,16 @@ public struct ManagedEmulatorDescriptor: Sendable, Equatable, Identifiable {
     public let releaseSource: EmulatorReleaseSource
     public let homepageURL: URL
     public let supportsConfigSync: Bool
+
+    /// Whether RetroMac can automatically resolve a macOS archive/DMG URL and install this app in one click.
+    public var supportsAutomatedInstall: Bool {
+        switch releaseSource {
+        case .githubRelease, .retroArchMetal, .homebrewCask:
+            return true
+        case .githubTagWithDownloadPage, .downloadPageOnly:
+            return false
+        }
+    }
 
     public init(
         id: String,
@@ -53,7 +65,10 @@ public enum EmulatorCatalog {
             displayName: "ES-DE",
             subtitle: "大屏手柄前端（Big Picture 模式）",
             appBundleNames: ["ES-DE.app"],
-            releaseSource: .downloadPageOnly(URL(string: "https://es-de.org/#Download")!),
+            releaseSource: .homebrewCask(
+                token: "es-de",
+                downloadPageURL: URL(string: "https://es-de.org/#Download")!
+            ),
             homepageURL: URL(string: "https://es-de.org/")!,
             supportsConfigSync: false
         ),
@@ -71,9 +86,8 @@ public enum EmulatorCatalog {
             displayName: "Dolphin",
             subtitle: "Nintendo GameCube / Wii",
             appBundleNames: ["Dolphin.app"],
-            releaseSource: .githubTagWithDownloadPage(
-                owner: "dolphin-emu",
-                repo: "dolphin",
+            releaseSource: .homebrewCask(
+                token: "dolphin",
                 downloadPageURL: URL(string: "https://dolphin-emu.org/download/")!
             ),
             homepageURL: URL(string: "https://dolphin-emu.org/")!,
@@ -102,9 +116,8 @@ public enum EmulatorCatalog {
             displayName: "PPSSPP",
             subtitle: "Sony PlayStation Portable",
             appBundleNames: ["PPSSPPSDL.app", "PPSSPP.app"],
-            releaseSource: .githubTagWithDownloadPage(
-                owner: "hrydgard",
-                repo: "ppsspp",
+            releaseSource: .homebrewCask(
+                token: "ppsspp-emulator",
                 downloadPageURL: URL(string: "https://www.ppsspp.org/download/")!
             ),
             homepageURL: URL(string: "https://www.ppsspp.org/")!,

@@ -17,7 +17,7 @@ public enum ScraperProviderKind: String, Sendable, Codable, CaseIterable, Identi
 }
 
 public enum ScraperLanguagePreference: String, Sendable, Codable, CaseIterable, Identifiable {
-    case chineseFirst
+    case defaultLanguageFirst
     case englishFirst
     case original
 
@@ -25,12 +25,24 @@ public enum ScraperLanguagePreference: String, Sendable, Codable, CaseIterable, 
 
     public var title: String {
         switch self {
-        case .chineseFirst:
-            return RetroMacL10n.tr("scraper.lang.zhFirst", "中文优先")
+        case .defaultLanguageFirst:
+            return RetroMacL10n.tr("scraper.lang.defaultFirst", "默认语言优先")
         case .englishFirst:
             return RetroMacL10n.tr("scraper.lang.enFirst", "英文优先")
         case .original:
             return RetroMacL10n.tr("scraper.lang.original", "原版 / 日版优先")
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if raw == "chineseFirst" {
+            self = .defaultLanguageFirst
+        } else if let value = Self(rawValue: raw) {
+            self = value
+        } else {
+            self = .defaultLanguageFirst
         }
     }
 }
@@ -83,7 +95,7 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
 
     public init(
         provider: ScraperProviderKind = .igdb,
-        languagePreference: ScraperLanguagePreference = .chineseFirst,
+        languagePreference: ScraperLanguagePreference = .defaultLanguageFirst,
         overwriteExistingMedia: Bool = false,
         overwriteExistingMetadata: Bool = false,
         igdb: IGDBCredentials = IGDBCredentials(),

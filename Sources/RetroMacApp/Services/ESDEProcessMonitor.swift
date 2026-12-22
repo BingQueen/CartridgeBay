@@ -36,19 +36,26 @@ final class ESDEProcessMonitor {
         }
     }
 
-    func launchESDE(at appURL: URL) async throws {
+    func launchESDE(
+        at appURL: URL,
+        esdeDataDirectory: URL? = nil,
+        portableMode: Bool = false
+    ) async throws {
         guard FileManager.default.fileExists(atPath: appURL.path) else {
             throw NSError(
                 domain: "RetroMac.ESDE",
                 code: 404,
                 userInfo: [
-                    NSLocalizedDescriptionKey: "ES-DE.app was not found at \(appURL.path). Configure its path in Settings."
+                    NSLocalizedDescriptionKey: "ES-DE.app was not found at \(appURL.path). Configure its path in Settings or Setup Wizard."
                 ]
             )
         }
 
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
+        if portableMode, let esdeDataDirectory {
+            config.environment = ["ESDE_APPDATA_DIR": esdeDataDirectory.path]
+        }
         _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: config)
 
         launchedFromRetroMac = true
@@ -109,7 +116,7 @@ final class ESDEProcessMonitor {
         writeLockState.isESDERunning = running
     }
 
-    static func isESDEApplication(_ app: NSRunningApplication) -> Bool {
+    nonisolated static func isESDEApplication(_ app: NSRunningApplication) -> Bool {
         if let bundleURL = app.bundleURL,
            bundleURL.lastPathComponent.caseInsensitiveCompare("ES-DE.app") == .orderedSame {
             return true

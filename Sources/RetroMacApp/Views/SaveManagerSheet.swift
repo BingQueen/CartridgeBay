@@ -25,12 +25,26 @@ struct SaveManagerSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button {
-                    viewModel.backupAllSaves()
-                } label: {
-                    Label(RetroMacL10n.tr("saves.backupAll", "全部快照备份"), systemImage: "externaldrive.badge.plus")
+                HStack(spacing: 8) {
+                    let hasUnlinked = viewModel.saveStatuses.contains {
+                        if case .linkedToCloud = $0.state { return false }
+                        return true
+                    }
+                    Button {
+                        viewModel.enableAllCloudSync()
+                    } label: {
+                        Label(RetroMacL10n.tr("saves.enableAllSync", "一键开启全部云同步"), systemImage: "icloud.and.arrow.up.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!hasUnlinked)
+
+                    Button {
+                        viewModel.backupAllSaves()
+                    } label: {
+                        Label(RetroMacL10n.tr("saves.backupAll", "全部快照备份"), systemImage: "externaldrive.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
             .padding(18)
 

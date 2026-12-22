@@ -118,11 +118,27 @@ struct EmulatorManagerSheet: View {
 
     private var installersTab: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(RetroMacL10n.fmt("emulator.installTarget", "安装目标：%@", EmulatorInstaller().preferredApplicationsDirectory().path))
+            HStack(spacing: 10) {
+                Text(RetroMacL10n.fmt("emulator.installTarget", "安装目标：%@", viewModel.effectiveEmulatorsInstallDirectory.path))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer()
+                if viewModel.isBatchInstallingEmulators {
+                    Button(RetroMacL10n.tr("emulator.stopBatch", "停止安装")) {
+                        viewModel.cancelBatchEmulatorInstall()
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button {
+                        viewModel.installAllMissingEmulators()
+                    } label: {
+                        Label(RetroMacL10n.tr("emulator.installAll", "一键安装全部"), systemImage: "arrow.down.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(viewModel.installingEmulatorID != nil || viewModel.isCheckingEmulatorUpdates)
+                }
                 Button {
                     Task {
                         await viewModel.checkEmulatorUpdates()
@@ -138,11 +154,24 @@ struct EmulatorManagerSheet: View {
                         Label(RetroMacL10n.tr("emulator.checkUpdates", "检查更新"), systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
-                .disabled(viewModel.isCheckingEmulatorUpdates)
+                .disabled(viewModel.isCheckingEmulatorUpdates || viewModel.isBatchInstallingEmulators)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .background(.bar)
+
+            if let progressText = viewModel.batchInstallProgressText {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(progressText)
+                        .font(.caption)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.1))
+            }
 
             Divider()
 
@@ -259,7 +288,7 @@ struct EmulatorManagerSheet: View {
                     .font(.caption)
             }
             .frame(width: 96)
-        } else if status.directDownloadURL != nil {
+        } else if status.directDownloadURL != nil || status.descriptor.supportsAutomatedInstall {
             let label: String = {
                 switch status.updateState {
                 case .notInstalled: return RetroMacL10n.tr("emulator.action.install", "一键安装")

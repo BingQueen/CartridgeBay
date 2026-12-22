@@ -165,15 +165,18 @@ public struct RetroArchCoreCheckResult: Sendable, Equatable, Identifiable {
 
 /// Inspects local emulator BIOS directories and RetroArch libretro cores,
 /// and routes user-supplied BIOS files into the right folders.
-public struct BIOSAndCoreAuditService: Sendable {
+public struct BIOSAndCoreAuditService: @unchecked Sendable {
     private let homeDirectory: URL
+    private let biosRootDirectory: URL?
     private let fileManager: FileManager
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        biosRootDirectory: URL? = nil,
         fileManager: FileManager = .default
     ) {
         self.homeDirectory = homeDirectory
+        self.biosRootDirectory = biosRootDirectory?.standardizedFileURL
         self.fileManager = fileManager
     }
 
@@ -182,7 +185,9 @@ public struct BIOSAndCoreAuditService: Sendable {
     public func inspectBIOS(requirements: [BIOSRequirement] = BIOSCatalog.all) -> [BIOSCheckResult] {
         requirements.map { requirement in
             let dirURL = targetDirectoryURL(for: requirement)
+            let nativeDirURL = homeDirectory.appendingPathComponent(requirement.relativeDirectoryFromHome, isDirectory: true)
             let matched = findMatchingBIOSFile(in: dirURL, for: requirement)
+                ?? (biosRootDirectory != nil ? findMatchingBIOSFile(in: nativeDirURL, for: requirement) : nil)
             return BIOSCheckResult(
                 requirement: requirement,
                 targetDirectoryURL: dirURL,
@@ -192,7 +197,10 @@ public struct BIOSAndCoreAuditService: Sendable {
     }
 
     public func targetDirectoryURL(for requirement: BIOSRequirement) -> URL {
-        homeDirectory.appendingPathComponent(requirement.relativeDirectoryFromHome, isDirectory: true)
+        if let biosRootDirectory {
+            return biosRootDirectory
+        }
+        return homeDirectory.appendingPathComponent(requirement.relativeDirectoryFromHome, isDirectory: true)
     }
 
     @discardableResult

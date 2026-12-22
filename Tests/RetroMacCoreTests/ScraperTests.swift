@@ -75,7 +75,11 @@ final class ScraperTests: XCTestCase {
             (Data(), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         })
 
-        let zhResult = try provider.parseResponse(data: Data(json.utf8), gameName: "Starlight", language: .chineseFirst)
+        let previousLang = RetroMacL10n.shared.language
+        RetroMacL10n.shared.language = .zhHans
+        defer { RetroMacL10n.shared.language = previousLang }
+
+        let zhResult = try provider.parseResponse(data: Data(json.utf8), gameName: "Starlight", language: .defaultLanguageFirst)
         XCTAssertEqual(zhResult.name, "星光漂移")
         XCTAssertEqual(zhResult.description, "轨道竞速游戏。")
         XCTAssertEqual(zhResult.genre, "竞速")
@@ -88,6 +92,9 @@ final class ScraperTests: XCTestCase {
         let enResult = try provider.parseResponse(data: Data(json.utf8), gameName: "Starlight", language: .englishFirst)
         XCTAssertEqual(enResult.name, "Starlight Drift")
         XCTAssertEqual(enResult.artwork.coverURL?.absoluteString, "https://example.com/cover-us.png")
+
+        let legacyDecoded = try JSONDecoder().decode(ScraperLanguagePreference.self, from: Data("\"chineseFirst\"".utf8))
+        XCTAssertEqual(legacyDecoded, .defaultLanguageFirst)
     }
 
     func testIGDBProviderAuthenticatesAndMapsGame() async throws {

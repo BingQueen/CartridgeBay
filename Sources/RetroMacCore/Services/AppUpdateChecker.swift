@@ -24,7 +24,22 @@ public enum AppUpdateCheckResult: Sendable, Equatable {
     case updateAvailable(currentVersion: String, release: AppReleaseInfo)
 }
 
-/// Checks RetroMac's own GitHub Releases endpoint for newer app versions.
+public enum AppUpdateError: Error, LocalizedError, Sendable {
+    case httpError(Int)
+    case invalidResponse
+
+    public var errorDescription: String? {
+        switch self {
+        case .httpError(let code):
+            return RetroMacL10n.fmt("error.update.httpStatus", "服务器返回 HTTP %d，请稍后重试", code)
+        case .invalidResponse:
+            return RetroMacL10n.tr("error.update.badJSON", "更新信息格式异常")
+        }
+    }
+}
+
+/// Checks RetroMac's own GitHub Releases endpoint for newer app versions,
+/// falling back to the public Atom feed when GitHub API rate-limits (HTTP 403/429).
 public struct AppUpdateChecker: Sendable {
     private let transport: HTTPTransport
     public let owner: String
@@ -42,7 +57,7 @@ public struct AppUpdateChecker: Sendable {
 
     public func checkForUpdate(currentVersion: String) async throws -> AppUpdateCheckResult {
         guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases/latest") else {
-            throw ScraperError.decodingError("Invalid GitHub Releases URL")
+            throw AppUpdateError.invalidResponse
         }
 
         var request = URLRequest(url: url)
@@ -56,15 +71,21 @@ public struct AppUpdateChecker: Sendable {
         if response.statusCode == 404 {
             return .upToDate(currentVersion: currentVersion)
         }
+
+        // GitHub API unauthenticated rate limit — fall back to public releases.atom (no API rate limit).
+        if response.statusCode == 403 || response.statusCode == 429 {
+            return try await checkForUpdateViaAtomFeed(currentVersion: currentVersion)
+        }
+
         guard (200...299).contains(response.statusCode) else {
-            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.update.checkFailed", "检查应用更新失败"))
+            throw AppUpdateError.httpError(response.statusCode)
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tagName = json["tag_name"] as? String,
               let htmlString = json["html_url"] as? String,
               let releaseURL = URL(string: htmlString) else {
-            throw ScraperError.decodingError(RetroMacL10n.tr("error.update.badJSON", "Release JSON 格式异常"))
+            throw AppUpdateError.invalidResponse
         }
 
         let assets = json["assets"] as? [[String: Any]] ?? []
@@ -92,5 +113,54 @@ public struct AppUpdateChecker: Sendable {
         }
 
         return .upToDate(currentVersion: currentVersion)
+    }
+
+    private func checkForUpdateViaAtomFeed(currentVersion: String) async throws -> AppUpdateCheckResult {
+        guard let atomURL = URL(string: "https://github.com/\(owner)/\(repo)/releases.atom") else {
+            throw AppUpdateError.invalidResponse
+        }
+        var request = URLRequest(url: atomURL)
+        request.timeoutInterval = 15
+        request.setValue("application/atom+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        request.setValue("RetroMac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await transport.send(request)
+        if response.statusCode == 404 {
+            return .upToDate(currentVersion: currentVersion)
+        }
+        guard (200...299).contains(response.statusCode) else {
+            throw AppUpdateError.httpError(response.statusCode)
+        }
+
+        guard let release = Self.parseLatestReleaseFromAtom(data: data) else {
+            return .upToDate(currentVersion: currentVersion)
+        }
+
+        if VersionComparator.isNewer(remote: release.tagName, thanLocal: currentVersion) {
+            return .updateAvailable(currentVersion: currentVersion, release: release)
+        }
+        return .upToDate(currentVersion: currentVersion)
+    }
+
+    static func parseLatestReleaseFromAtom(data: Data) -> AppReleaseInfo? {
+        guard let document = try? XMLDocument(data: data, options: [.nodePreserveWhitespace]),
+              let root = document.rootElement() else {
+            return nil
+        }
+
+        let entries = root.elements(forName: "entry")
+        for entry in entries {
+            let linkElements = entry.elements(forName: "link")
+            guard let href = linkElements.first?.attribute(forName: "href")?.stringValue,
+                  let releaseURL = URL(string: href) else {
+                continue
+            }
+            let tagFromURL = releaseURL.lastPathComponent
+            let titleTag = entry.elements(forName: "title").first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let tagName = !tagFromURL.isEmpty ? tagFromURL : (titleTag ?? "")
+            guard !tagName.isEmpty else { continue }
+            return AppReleaseInfo(tagName: tagName, releaseURL: releaseURL, dmgDownloadURL: nil, releaseNotes: nil)
+        }
+        return nil
     }
 }

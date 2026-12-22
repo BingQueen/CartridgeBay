@@ -18,6 +18,9 @@ struct RetroMacApp: App {
         .defaultSize(width: 1220, height: 780)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button(RetroMacL10n.tr("menu.setupWizard", "启动向导…")) {
+                    viewModel.presentSetupWizard()
+                }
                 Button(RetroMacL10n.tr("menu.checkUpdates", "检查应用更新…")) {
                     Task {
                         await viewModel.checkForAppUpdates(userInitiated: true)

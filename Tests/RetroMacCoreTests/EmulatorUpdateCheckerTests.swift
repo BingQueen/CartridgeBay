@@ -136,6 +136,12 @@ final class EmulatorUpdateCheckerTests: XCTestCase {
             EmulatorInstaller.parseDMGMountPoint(from: Data(plist.utf8)),
             "/Volumes/RetroArch Metal"
         )
+
+        let withLeadingSLA = "Software License Agreement\nAgree Y/N? Y\n" + plist
+        XCTAssertEqual(
+            EmulatorInstaller.parseDMGMountPoint(from: Data(withLeadingSLA.utf8)),
+            "/Volumes/RetroArch Metal"
+        )
     }
 
     func testCatalogContainsSixteenUniqueEntriesWithBundleNames() {
@@ -242,5 +248,87 @@ final class EmulatorUpdateCheckerTests: XCTestCase {
             )?.absoluteString,
             "https://example.com/cemu-x64.dmg"
         )
+    }
+
+    func testHomebrewCaskParserSelectsArm64VariationAndResolvesESDE() async throws {
+        let json = """
+        {
+          "token": "es-de",
+          "version": "3.2.0,1234",
+          "url": "https://example.com/ES-DE-x64.dmg",
+          "variations": {
+            "arm64_sequoia": {
+              "url": "https://example.com/ES-DE-arm64.dmg"
+            }
+          }
+        }
+        """
+
+        let arm64Parsed = try XCTUnwrap(
+            EmulatorUpdateChecker.parseHomebrewCask(data: Data(json.utf8), preferArm64: true)
+        )
+        XCTAssertEqual(arm64Parsed.version, "3.2.0")
+        XCTAssertEqual(arm64Parsed.downloadURL.absoluteString, "https://example.com/ES-DE-arm64.dmg")
+
+        let intelParsed = try XCTUnwrap(
+            EmulatorUpdateChecker.parseHomebrewCask(data: Data(json.utf8), preferArm64: false)
+        )
+        XCTAssertEqual(intelParsed.version, "3.2.0")
+        XCTAssertEqual(intelParsed.downloadURL.absoluteString, "https://example.com/ES-DE-x64.dmg")
+
+        let transport = StubHTTPTransport { req in
+            XCTAssertTrue(req.url!.absoluteString.hasSuffix("/api/cask/es-de.json"))
+            return (
+                Data(json.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+        let emptyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("retromac-cask-\(UUID().uuidString)", isDirectory: true)
+        let checker = EmulatorUpdateChecker(transport: transport, searchDirectories: [emptyDir])
+        let esde = try XCTUnwrap(EmulatorCatalog.descriptor(id: "es-de"))
+        XCTAssertTrue(esde.supportsAutomatedInstall)
+
+        let status = await checker.checkStatus(for: esde)
+        XCTAssertEqual(status.latestVersion, "3.2.0")
+        XCTAssertNotNil(status.directDownloadURL)
+        XCTAssertEqual(status.updateState, .notInstalled)
+    }
+
+    func testGitHub403FallsBackToHomebrewCaskForRetroArch() async throws {
+        let transport = StubHTTPTransport { req in
+            let urlString = req.url!.absoluteString
+            if urlString.contains("api.github.com") {
+                return (
+                    Data("{\"message\":\"API rate limit exceeded\"}".utf8),
+                    HTTPURLResponse(url: req.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            XCTAssertTrue(urlString.hasSuffix("/api/cask/retroarch-metal.json"))
+            let caskJSON = """
+            {
+              "token": "retroarch-metal",
+              "version": "1.20.0",
+              "url": "https://buildbot.libretro.com/stable/1.20.0/apple/osx/universal/RetroArch_Metal.dmg"
+            }
+            """
+            return (
+                Data(caskJSON.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+
+        let emptyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("retromac-403-fallback-\(UUID().uuidString)", isDirectory: true)
+        let checker = EmulatorUpdateChecker(transport: transport, searchDirectories: [emptyDir])
+        let retroArch = try XCTUnwrap(EmulatorCatalog.descriptor(id: "retroarch"))
+        let status = await checker.checkStatus(for: retroArch)
+
+        XCTAssertEqual(status.latestVersion, "1.20.0")
+        XCTAssertEqual(
+            status.directDownloadURL?.absoluteString,
+            "https://buildbot.libretro.com/stable/1.20.0/apple/osx/universal/RetroArch_Metal.dmg"
+        )
+        XCTAssertNil(status.checkError)
     }
 }

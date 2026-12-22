@@ -136,7 +136,7 @@ public struct ConfigSyncOutcome: Sendable, Equatable {
 }
 
 /// Safely previews, backs up, patches, and restores configuration files across 7 major macOS emulators.
-public struct EmulatorConfigSyncService: Sendable {
+public struct EmulatorConfigSyncService: @unchecked Sendable {
     public static let supportedEmulatorIDs = [
         "retroarch", "dolphin", "pcsx2", "duckstation", "ppsspp", "azahar", "flycast"
     ]

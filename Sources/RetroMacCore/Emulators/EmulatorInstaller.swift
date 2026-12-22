@@ -56,16 +56,19 @@ public struct InstallerToolPaths: Sendable, Equatable {
 
 /// Downloads macOS emulator archives (`.dmg`, `.zip`, `.tar.xz`, `.tar.gz`), extracts the `.app`
 /// bundle, installs it safely into `/Applications` (or `~/Applications`), and clears quarantine flags.
-public struct EmulatorInstaller: Sendable {
+public struct EmulatorInstaller: @unchecked Sendable {
     private let fileManager: FileManager
     private let tools: InstallerToolPaths
+    private let targetDirectory: URL?
 
     public init(
         fileManager: FileManager = .default,
-        tools: InstallerToolPaths = InstallerToolPaths()
+        tools: InstallerToolPaths = InstallerToolPaths(),
+        targetDirectory: URL? = nil
     ) {
         self.fileManager = fileManager
         self.tools = tools
+        self.targetDirectory = targetDirectory?.standardizedFileURL
     }
 
     public func install(status: EmulatorStatus) async throws -> EmulatorInstallResult {
@@ -151,6 +154,9 @@ public struct EmulatorInstaller: Sendable {
     }
 
     public func preferredApplicationsDirectory() -> URL {
+        if let targetDirectory {
+            return targetDirectory
+        }
         if let systemApps = fileManager.urls(for: .applicationDirectory, in: .localDomainMask).first,
            fileManager.isWritableFile(atPath: systemApps.path) {
             return systemApps
@@ -171,7 +177,8 @@ public struct EmulatorInstaller: Sendable {
         if lower.hasSuffix(".dmg") {
             let plistData = try runCommand(
                 executablePath: tools.hdiutilPath,
-                arguments: ["attach", archiveURL.path, "-nobrowse", "-readonly", "-plist"]
+                arguments: ["attach", archiveURL.path, "-nobrowse", "-readonly", "-plist"],
+                standardInputData: Data("Y\n".utf8)
             )
             guard let mountPoint = Self.parseDMGMountPoint(from: plistData) else {
                 throw EmulatorInstallError.extractionFailed(
@@ -254,7 +261,16 @@ public struct EmulatorInstaller: Sendable {
     }
 
     public static func parseDMGMountPoint(from plistData: Data) -> String? {
-        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any],
+        let normalizedData: Data
+        if let xmlRange = plistData.range(of: Data("<?xml".utf8)) {
+            normalizedData = plistData.subdata(in: xmlRange.lowerBound..<plistData.endIndex)
+        } else if let plistRange = plistData.range(of: Data("<plist".utf8)) {
+            normalizedData = plistData.subdata(in: plistRange.lowerBound..<plistData.endIndex)
+        } else {
+            normalizedData = plistData
+        }
+
+        guard let plist = try? PropertyListSerialization.propertyList(from: normalizedData, options: [], format: nil) as? [String: Any],
               let entities = plist["system-entities"] as? [[String: Any]] else {
             return nil
         }
@@ -267,15 +283,23 @@ public struct EmulatorInstaller: Sendable {
     }
 
     @discardableResult
-    private func runCommand(executablePath: String, arguments: [String]) throws -> Data {
+    private func runCommand(
+        executablePath: String,
+        arguments: [String],
+        standardInputData: Data? = nil
+    ) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
+        let stdinPipe = standardInputData != nil ? Pipe() : nil
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
+        if let stdinPipe {
+            process.standardInput = stdinPipe
+        }
 
         do {
             try process.run()
@@ -283,6 +307,11 @@ public struct EmulatorInstaller: Sendable {
             throw EmulatorInstallError.extractionFailed(
                 RetroMacL10n.fmt("error.install.execFailed", "无法执行 %@：%@", executablePath, error.localizedDescription)
             )
+        }
+
+        if let stdinPipe, let inputData = standardInputData {
+            stdinPipe.fileHandleForWriting.write(inputData)
+            try? stdinPipe.fileHandleForWriting.close()
         }
 
         // Drain stdout and stderr concurrently to EOF before waitUntilExit() to avoid 64 KB pipe deadlocks.

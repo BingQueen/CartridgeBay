@@ -282,7 +282,7 @@
 "scrape.subtitle" = "ソース：%@ · 言語：%@";
 "scraper.lang.enFirst" = "英語優先";
 "scraper.lang.original" = "原版／日本語優先";
-"scraper.lang.zhFirst" = "中国語優先";
+"scraper.lang.defaultFirst" = "デフォルト言語優先";
 "settings.autoCheckUpdates" = "起動時に RetroMac の更新を自動確認";
 "settings.autoFromSettings" = "es_settings.xml から自動取得";
 "settings.checkNow" = "今すぐ確認";

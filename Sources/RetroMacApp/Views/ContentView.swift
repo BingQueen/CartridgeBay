@@ -48,6 +48,10 @@ struct ContentView: View {
         .sheet(isPresented: $viewModel.isSaveManagerPresented) {
             SaveManagerSheet(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.isSetupWizardPresented) {
+            SetupWizardSheet(viewModel: viewModel)
+                .interactiveDismissDisabled(!viewModel.hasCompletedSetup)
+        }
         .alert(
             "RetroMac",
             isPresented: Binding(

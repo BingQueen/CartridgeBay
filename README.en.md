@@ -165,4 +165,4 @@ Configure credentials in **Settings → Scraper**:
 - RetroMac is **solely a local game launcher and library manager**.
 - This repository **does not contain, distribute, or link to** any game ROMs, BIOS files, firmware, decryption keys, or copyrighted third-party artwork.
 - Demo Mode uses exclusively fictional original titles.
-- Licensed under the [MIT License](LICENSE).
+- Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream emulator licenses and third-party API notices.

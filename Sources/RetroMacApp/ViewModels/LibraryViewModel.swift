@@ -49,10 +49,15 @@ enum GameSortOrder: String, CaseIterable, Identifiable {
 @Observable
 final class LibraryViewModel {
     private enum DefaultsKey {
+        static let hasCompletedSetup = "retromac.setup.completed"
+        static let storageMode = "retromac.storage.mode"
+        static let portableRootPath = "retromac.paths.portableRoot"
         static let esdeDataPath = "retromac.paths.esdeData"
         static let romsPath = "retromac.paths.romsOverride"
         static let mediaPath = "retromac.paths.mediaOverride"
         static let esdeAppPath = "retromac.paths.esdeApp"
+        static let emulatorsPath = "retromac.paths.emulatorsOverride"
+        static let biosPath = "retromac.paths.biosOverride"
         static let coverScale = "retromac.ui.coverScale"
         static let sortOrder = "retromac.ui.sortOrder"
         static let autoCheckUpdates = "retromac.updates.autoCheck"
@@ -69,7 +74,28 @@ final class LibraryViewModel {
         }
     }
 
-    // Configuration overrides (empty string = auto-detect from ES-DE)
+    // First-launch setup wizard & Portable mode state
+    var hasCompletedSetup: Bool {
+        didSet {
+            UserDefaults.standard.set(hasCompletedSetup, forKey: DefaultsKey.hasCompletedSetup)
+        }
+    }
+    var isSetupWizardPresented: Bool = false
+
+    var storageMode: StorageMode {
+        didSet {
+            UserDefaults.standard.set(storageMode.rawValue, forKey: DefaultsKey.storageMode)
+            rebuildPaths()
+        }
+    }
+    var portableRootPath: String {
+        didSet {
+            UserDefaults.standard.set(portableRootPath, forKey: DefaultsKey.portableRootPath)
+            rebuildPaths()
+        }
+    }
+
+    // Configuration overrides (empty string = auto-detect from Portable root or ES-DE)
     var esdeDataPathOverride: String {
         didSet {
             UserDefaults.standard.set(esdeDataPathOverride, forKey: DefaultsKey.esdeDataPath)
@@ -91,6 +117,18 @@ final class LibraryViewModel {
     var esdeAppPathOverride: String {
         didSet {
             UserDefaults.standard.set(esdeAppPathOverride, forKey: DefaultsKey.esdeAppPath)
+            rebuildPaths()
+        }
+    }
+    var emulatorsPathOverride: String {
+        didSet {
+            UserDefaults.standard.set(emulatorsPathOverride, forKey: DefaultsKey.emulatorsPath)
+            rebuildPaths()
+        }
+    }
+    var biosPathOverride: String {
+        didSet {
+            UserDefaults.standard.set(biosPathOverride, forKey: DefaultsKey.biosPath)
             rebuildPaths()
         }
     }
@@ -146,6 +184,10 @@ final class LibraryViewModel {
     var emulatorStatuses: [EmulatorStatus] = []
     var isCheckingEmulatorUpdates: Bool = false
     var installingEmulatorID: String?
+    var isBatchInstallingEmulators: Bool = false
+    var batchInstallProgressText: String?
+    @ObservationIgnored
+    private var batchInstallTask: Task<Void, Never>?
     var emulatorPresetProfile: EmulatorPresetProfile
     var configSyncRevision: Int = 0
     var biosAuditRevision: Int = 0
@@ -180,15 +222,29 @@ final class LibraryViewModel {
 
     init() {
         let defaults = UserDefaults.standard
+        let completedSetup = defaults.bool(forKey: DefaultsKey.hasCompletedSetup)
+        let savedMode = defaults.string(forKey: DefaultsKey.storageMode)
+            .flatMap(StorageMode.init(rawValue:)) ?? .portable
+        let savedPortableRoot = defaults.string(forKey: DefaultsKey.portableRootPath)
+            .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            ?? PortableWorkspaceLayout.defaultRootDirectory().path
         let dataOverride = defaults.string(forKey: DefaultsKey.esdeDataPath) ?? ""
         let romsOverride = defaults.string(forKey: DefaultsKey.romsPath) ?? ""
         let mediaOverride = defaults.string(forKey: DefaultsKey.mediaPath) ?? ""
         let appOverride = defaults.string(forKey: DefaultsKey.esdeAppPath) ?? ""
+        let emuOverride = defaults.string(forKey: DefaultsKey.emulatorsPath) ?? ""
+        let biosOverride = defaults.string(forKey: DefaultsKey.biosPath) ?? ""
 
+        self.hasCompletedSetup = completedSetup
+        self.isSetupWizardPresented = !completedSetup
+        self.storageMode = savedMode
+        self.portableRootPath = savedPortableRoot
         self.esdeDataPathOverride = dataOverride
         self.romsPathOverride = romsOverride
         self.mediaPathOverride = mediaOverride
         self.esdeAppPathOverride = appOverride
+        self.emulatorsPathOverride = emuOverride
+        self.biosPathOverride = biosOverride
 
         let savedScale = defaults.double(forKey: DefaultsKey.coverScale)
         self.coverScale = savedScale >= 110 && savedScale <= 280 ? savedScale : 170
@@ -201,10 +257,14 @@ final class LibraryViewModel {
         RetroMacL10n.shared.language = savedLang
 
         self.paths = Self.computePaths(
+            storageMode: savedMode,
+            portableRoot: savedPortableRoot,
             dataOverride: dataOverride,
             romsOverride: romsOverride,
             mediaOverride: mediaOverride,
-            appOverride: appOverride
+            appOverride: appOverride,
+            emulatorsOverride: emuOverride,
+            biosOverride: biosOverride
         )
         self.scraperConfig = ScraperConfiguration.load()
         self.emulatorPresetProfile = EmulatorPresetProfile.load()
@@ -224,6 +284,7 @@ final class LibraryViewModel {
             guard let self else { return false }
             return !self.isESDERunning
                 && !self.launchService.isLaunchingOrRunning
+                && !self.isSetupWizardPresented
                 && !self.isImportSheetPresented
                 && self.editingGame == nil
                 && !self.isScrapeSheetPresented
@@ -460,7 +521,7 @@ final class LibraryViewModel {
             return
         }
 
-        let builder = LaunchCommandBuilder()
+        let builder = makeLaunchCommandBuilder()
         do {
             let command = try builder.build(
                 for: game,
@@ -772,14 +833,15 @@ final class LibraryViewModel {
     }
 
     func refreshLocalEmulatorStatuses() {
-        let checker = EmulatorUpdateChecker()
+        let checker = makeEmulatorUpdateChecker()
         emulatorStatuses = checker.inspectAllLocal()
     }
 
     func checkEmulatorUpdates() async {
         isCheckingEmulatorUpdates = true
+        let searchDirs = effectiveEmulatorSearchDirectories
         let results = await Task.detached(priority: .userInitiated) {
-            await EmulatorUpdateChecker().checkAll()
+            await EmulatorUpdateChecker(searchDirectories: searchDirs).checkAll()
         }.value
         emulatorStatuses = results
         isCheckingEmulatorUpdates = false
@@ -792,28 +854,54 @@ final class LibraryViewModel {
         }
     }
 
-    func installOrUpdateEmulator(_ status: EmulatorStatus) async {
-        guard status.directDownloadURL != nil else {
-            NSWorkspace.shared.open(status.releasePageURL)
-            return
-        }
+    func installOrUpdateEmulator(
+        _ status: EmulatorStatus,
+        targetDirectoryOverride: URL? = nil
+    ) async {
         guard installingEmulatorID == nil else { return }
 
+        let targetDir = targetDirectoryOverride ?? paths.emulatorsDirectory
+        var searchDirs = effectiveEmulatorSearchDirectories
+        if let targetDir, !searchDirs.contains(where: { $0.path == targetDir.standardizedFileURL.path }) {
+            searchDirs.insert(targetDir.standardizedFileURL, at: 0)
+        }
+
         installingEmulatorID = status.id
-        statusMessage = RetroMacL10n.fmt("status.emuInstalling", "正在下载并安装 %@…", status.descriptor.displayName)
+        statusMessage = RetroMacL10n.fmt("status.emuInstalling", "正在获取 %@ 最新版本并下载安装…", status.descriptor.displayName)
 
         do {
+            var resolvedStatus = status
+            if resolvedStatus.directDownloadURL == nil && resolvedStatus.descriptor.supportsAutomatedInstall {
+                let descriptor = resolvedStatus.descriptor
+                let checked = await Task.detached(priority: .userInitiated) {
+                    await EmulatorUpdateChecker(searchDirectories: searchDirs).checkStatus(for: descriptor)
+                }.value
+                resolvedStatus = checked
+            }
+
+            guard resolvedStatus.directDownloadURL != nil else {
+                installingEmulatorID = nil
+                NSWorkspace.shared.open(resolvedStatus.releasePageURL)
+                return
+            }
+
+            let statusToInstall = resolvedStatus
             let result = try await Task.detached(priority: .userInitiated) {
-                try await EmulatorInstaller().install(status: status)
+                try await EmulatorInstaller(targetDirectory: targetDir).install(status: statusToInstall)
             }.value
 
             installingEmulatorID = nil
-            let updatedLocal = EmulatorUpdateChecker().inspectLocal(descriptor: status.descriptor)
+            let updatedLocal = EmulatorUpdateChecker(searchDirectories: searchDirs).inspectLocal(descriptor: status.descriptor)
             if let idx = emulatorStatuses.firstIndex(where: { $0.id == status.id }) {
-                emulatorStatuses[idx].installedAppURL = updatedLocal.installedAppURL
+                emulatorStatuses[idx].installedAppURL = updatedLocal.installedAppURL ?? result.installedAppURL
                 emulatorStatuses[idx].installedVersion = result.installedVersion ?? updatedLocal.installedVersion
+                emulatorStatuses[idx].latestVersion = resolvedStatus.latestVersion
+                emulatorStatuses[idx].directDownloadURL = resolvedStatus.directDownloadURL
                 emulatorStatuses[idx].updateState = .upToDate
                 emulatorStatuses[idx].checkError = nil
+            }
+            if status.id == "es-de" {
+                rebuildPaths()
             }
             let versionNote = result.installedVersion.map { " (\($0))" } ?? ""
             statusMessage = RetroMacL10n.fmt("status.emuInstalled", "已安装 %@%@", status.descriptor.displayName, versionNote)
@@ -821,6 +909,104 @@ final class LibraryViewModel {
             installingEmulatorID = nil
             alertMessage = error.localizedDescription
         }
+    }
+
+    /// Resolves the latest macOS DMG/archive for `descriptor`, downloads and extracts it directly into `targetDirectory`.
+    func downloadAndInstallEmulator(
+        descriptor: ManagedEmulatorDescriptor,
+        into targetDirectory: URL
+    ) async throws -> EmulatorInstallResult {
+        let normalizedTarget = targetDirectory.standardizedFileURL
+        if !FileManager.default.fileExists(atPath: normalizedTarget.path) {
+            try FileManager.default.createDirectory(at: normalizedTarget, withIntermediateDirectories: true)
+        }
+
+        var searchDirs = effectiveEmulatorSearchDirectories
+        if !searchDirs.contains(where: { $0.path == normalizedTarget.path }) {
+            searchDirs.insert(normalizedTarget, at: 0)
+        }
+
+        let checked = await Task.detached(priority: .userInitiated) {
+            await EmulatorUpdateChecker(searchDirectories: searchDirs).checkStatus(for: descriptor)
+        }.value
+
+        guard checked.directDownloadURL != nil else {
+            if let checkError = checked.checkError, !checkError.isEmpty {
+                throw EmulatorInstallError.downloadFailed(checkError)
+            }
+            throw EmulatorInstallError.noDirectDownloadURL(descriptor.displayName)
+        }
+
+        let result = try await Task.detached(priority: .userInitiated) {
+            try await EmulatorInstaller(targetDirectory: normalizedTarget).install(status: checked)
+        }.value
+
+        refreshLocalEmulatorStatuses()
+        if descriptor.id == "es-de" {
+            rebuildPaths()
+        }
+        return result
+    }
+
+    func installAllMissingEmulators() {
+        guard !isBatchInstallingEmulators, installingEmulatorID == nil else { return }
+        refreshLocalEmulatorStatuses()
+
+        let missing = emulatorStatuses.filter {
+            $0.installedAppURL == nil && $0.descriptor.supportsAutomatedInstall
+        }
+        guard !missing.isEmpty else {
+            statusMessage = RetroMacL10n.tr("status.emuAllInstalled", "全部模拟器与 ES-DE 均已安装。")
+            return
+        }
+
+        let targetDir = effectiveEmulatorsInstallDirectory
+        isBatchInstallingEmulators = true
+        batchInstallTask = Task {
+            var succeeded: [String] = []
+            var failed: [String] = []
+
+            for (index, item) in missing.enumerated() {
+                if Task.isCancelled { break }
+                installingEmulatorID = item.id
+                batchInstallProgressText = RetroMacL10n.fmt(
+                    "status.emuBatchProgress",
+                    "正在安装 (%d/%d)：%@…",
+                    index + 1,
+                    missing.count,
+                    item.descriptor.displayName
+                )
+                do {
+                    _ = try await downloadAndInstallEmulator(
+                        descriptor: item.descriptor,
+                        into: targetDir
+                    )
+                    succeeded.append(item.descriptor.displayName)
+                } catch {
+                    failed.append("\(item.descriptor.displayName)（\(error.localizedDescription)）")
+                }
+            }
+
+            let wasCancelled = Task.isCancelled
+            installingEmulatorID = nil
+            isBatchInstallingEmulators = false
+            batchInstallProgressText = nil
+            batchInstallTask = nil
+            refreshLocalEmulatorStatuses()
+
+            if wasCancelled {
+                statusMessage = RetroMacL10n.fmt("status.emuBatchCancelled", "已停止批量安装：已完成 %d 款", succeeded.count)
+            } else if failed.isEmpty {
+                statusMessage = RetroMacL10n.fmt("status.emuBatchDone", "批量安装完成：已成功安装 %d 款应用", succeeded.count)
+            } else {
+                statusMessage = RetroMacL10n.fmt("status.emuBatchPartial", "批量安装完成：成功 %d 款，失败 %d 款", succeeded.count, failed.count)
+                alertMessage = failed.joined(separator: "\n")
+            }
+        }
+    }
+
+    func cancelBatchEmulatorInstall() {
+        batchInstallTask?.cancel()
     }
 
     func openEmulatorInFinder(_ status: EmulatorStatus) {
@@ -861,16 +1047,16 @@ final class LibraryViewModel {
     // MARK: - Core & BIOS Audit
 
     func inspectBIOSStatuses() -> [BIOSCheckResult] {
-        BIOSAndCoreAuditService().inspectBIOS()
+        makeBIOSAuditService().inspectBIOS()
     }
 
     func inspectRetroArchCoreStatuses() -> [RetroArchCoreCheckResult] {
-        BIOSAndCoreAuditService().inspectRetroArchCores(systems: systems, findRules: findRules)
+        makeBIOSAuditService().inspectRetroArchCores(systems: systems, findRules: findRules)
     }
 
     func importBIOSFiles(_ urls: [URL], into requirement: BIOSRequirement?) {
         guard !urls.isEmpty else { return }
-        let service = BIOSAndCoreAuditService()
+        let service = makeBIOSAuditService()
 
         if let requirement {
             do {
@@ -914,7 +1100,7 @@ final class LibraryViewModel {
     }
 
     func openRetroArchCoresFolder() {
-        let dirs = BIOSAndCoreAuditService().retroArchCoreDirectories(findRules: findRules)
+        let dirs = makeBIOSAuditService().retroArchCoreDirectories(findRules: findRules)
         guard let target = dirs.first else { return }
         try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         NSWorkspace.shared.open(target)
@@ -922,7 +1108,7 @@ final class LibraryViewModel {
 
     func launchRetroArchApp() {
         guard let descriptor = EmulatorCatalog.descriptor(id: "retroarch") else { return }
-        let status = EmulatorUpdateChecker().inspectLocal(descriptor: descriptor)
+        let status = makeEmulatorUpdateChecker().inspectLocal(descriptor: descriptor)
         if let appURL = status.installedAppURL {
             let config = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: appURL, configuration: config)
@@ -931,12 +1117,159 @@ final class LibraryViewModel {
         }
     }
 
+    // MARK: - Setup Wizard & Portable Mode
+
+    var bundledAppsDirectory: URL? {
+        BundledAppsLocator.defaultDirectory
+    }
+
+    var isESDEBundled: Bool {
+        BundledAppsLocator.isBundledApp(paths.esdeAppURL, in: bundledAppsDirectory)
+    }
+
+    var isESDEInstalled: Bool {
+        FileManager.default.fileExists(atPath: paths.esdeAppURL.path)
+    }
+
+    var effectiveEmulatorsInstallDirectory: URL {
+        if let emuDir = paths.emulatorsDirectory {
+            return emuDir
+        }
+        return EmulatorInstaller().preferredApplicationsDirectory()
+    }
+
+    var effectiveEmulatorSearchDirectories: [URL] {
+        var dirs: [URL] = []
+        if let bundled = bundledAppsDirectory {
+            dirs.append(bundled)
+        }
+        if let emuDir = paths.emulatorsDirectory {
+            dirs.append(emuDir)
+        }
+        dirs.append(contentsOf: FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask))
+        dirs.append(contentsOf: FileManager.default.urls(for: .applicationDirectory, in: .userDomainMask))
+
+        var unique: [URL] = []
+        var seen: Set<String> = []
+        for dir in dirs {
+            let path = dir.standardizedFileURL.path
+            if seen.insert(path).inserted {
+                unique.append(dir.standardizedFileURL)
+            }
+        }
+        return unique
+    }
+
+    func makeLaunchCommandBuilder() -> LaunchCommandBuilder {
+        var extraDirs: [URL] = []
+        if let bundled = bundledAppsDirectory {
+            extraDirs.append(bundled)
+        }
+        if let emuDir = paths.emulatorsDirectory {
+            extraDirs.append(emuDir)
+        }
+        return LaunchCommandBuilder(additionalAppDirectories: extraDirs)
+    }
+
+    func makeEmulatorUpdateChecker() -> EmulatorUpdateChecker {
+        EmulatorUpdateChecker(searchDirectories: effectiveEmulatorSearchDirectories)
+    }
+
+    func makeEmulatorInstaller() -> EmulatorInstaller {
+        EmulatorInstaller(targetDirectory: paths.emulatorsDirectory)
+    }
+
+    func makeBIOSAuditService() -> BIOSAndCoreAuditService {
+        BIOSAndCoreAuditService(biosRootDirectory: paths.biosDirectory)
+    }
+
+    func presentSetupWizard() {
+        refreshLocalEmulatorStatuses()
+        isSetupWizardPresented = true
+        if let mainWindow = NSApp.windows.first(where: { $0.title == "RetroMac" }) {
+            mainWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
+    func completeSetupWizard(
+        mode: StorageMode,
+        portableRoot: String,
+        romsOverride: String,
+        biosOverride: String,
+        emulatorsOverride: String,
+        esdeDataOverride: String,
+        esdeAppOverride: String
+    ) {
+        let trimmedPortableRoot = portableRoot.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.storageMode = mode
+        self.portableRootPath = trimmedPortableRoot.isEmpty
+            ? PortableWorkspaceLayout.defaultRootDirectory().path
+            : trimmedPortableRoot
+        self.romsPathOverride = romsOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.biosPathOverride = biosOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.emulatorsPathOverride = emulatorsOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.esdeDataPathOverride = esdeDataOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.esdeAppPathOverride = esdeAppOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        rebuildPaths()
+
+        do {
+            if mode == .portable {
+                let rootURL = ESDEPaths.expandTilde(in: self.portableRootPath)
+                try PortableWorkspaceLayout(rootDirectory: rootURL).ensureDirectoriesExist()
+            }
+            for customDir in [paths.romsDirectory, paths.esdeDataDirectory, paths.mediaDirectory, paths.biosDirectory, paths.emulatorsDirectory].compactMap({ $0 }) {
+                if !FileManager.default.fileExists(atPath: customDir.path) {
+                    try FileManager.default.createDirectory(at: customDir, withIntermediateDirectories: true)
+                }
+            }
+            if mode == .portable {
+                writeDefaultPortableESDESettingsIfNeeded()
+            }
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+
+        hasCompletedSetup = true
+        isSetupWizardPresented = false
+        refreshLocalEmulatorStatuses()
+        Task {
+            await loadLibrary()
+        }
+    }
+
+    private func writeDefaultPortableESDESettingsIfNeeded() {
+        let settingsURL = paths.settingsFileURL
+        guard !FileManager.default.fileExists(atPath: settingsURL.path) else { return }
+        let settingsDir = settingsURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: settingsDir, withIntermediateDirectories: true)
+
+        func escapeXML(_ value: String) -> String {
+            value
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+        }
+
+        let content = """
+        <?xml version="1.0"?>
+        <string name="ROMDirectory" value="\(escapeXML(paths.romsDirectory.path))" />
+        <string name="MediaDirectory" value="\(escapeXML(paths.mediaDirectory.path))" />
+        """
+        try? content.write(to: settingsURL, atomically: true, encoding: .utf8)
+    }
+
     // MARK: - ES-DE & Finder
 
     func launchBigPicture() {
         Task {
             do {
-                try await processMonitor.launchESDE(at: paths.esdeAppURL)
+                try await processMonitor.launchESDE(
+                    at: paths.esdeAppURL,
+                    esdeDataDirectory: paths.esdeDataDirectory,
+                    portableMode: storageMode == .portable
+                )
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -956,12 +1289,14 @@ final class LibraryViewModel {
         romsPathOverride = ""
         mediaPathOverride = ""
         esdeAppPathOverride = ""
+        emulatorsPathOverride = ""
+        biosPathOverride = ""
     }
 
     // MARK: - V4: Keyboard / Gamepad Navigation, App Updates & Save Sync
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6"
     }
 
     var effectiveSaveCloudRoot: URL {
@@ -1074,6 +1409,41 @@ final class LibraryViewModel {
             statusMessage = RetroMacL10n.fmt("status.cloudSyncEnabled", "已为 %@（%@）开启云同步", status.location.emulatorName, status.location.localizedCategoryTitle)
         } catch {
             alertMessage = error.localizedDescription
+        }
+    }
+
+    func enableAllCloudSync() {
+        let targets = saveStatuses.filter {
+            if case .linkedToCloud = $0.state {
+                return false
+            }
+            return true
+        }
+        guard !targets.isEmpty else {
+            statusMessage = RetroMacL10n.tr("status.cloudSyncAllAlreadyEnabled", "所有存档目录均已开启云同步。")
+            return
+        }
+
+        let service = SaveSyncService()
+        let cloudRoot = effectiveSaveCloudRoot
+        var succeededCount = 0
+        var failures: [String] = []
+
+        for status in targets {
+            do {
+                try service.enableCloudSymlink(for: status.location, cloudRoot: cloudRoot)
+                succeededCount += 1
+            } catch {
+                failures.append("\(status.location.emulatorName)（\(status.location.localizedCategoryTitle)）：\(error.localizedDescription)")
+            }
+        }
+
+        refreshSaveStatuses()
+        if failures.isEmpty {
+            statusMessage = RetroMacL10n.fmt("status.cloudSyncAllEnabled", "已为全部 %d 处存档目录开启云同步", succeededCount)
+        } else {
+            statusMessage = RetroMacL10n.fmt("status.cloudSyncAllPartial", "批量开启云同步：成功 %d 处，失败 %d 处", succeededCount, failures.count)
+            alertMessage = failures.joined(separator: "\n")
         }
     }
 
@@ -1200,18 +1570,26 @@ final class LibraryViewModel {
 
     private func rebuildPaths() {
         paths = Self.computePaths(
+            storageMode: storageMode,
+            portableRoot: portableRootPath,
             dataOverride: esdeDataPathOverride,
             romsOverride: romsPathOverride,
             mediaOverride: mediaPathOverride,
-            appOverride: esdeAppPathOverride
+            appOverride: esdeAppPathOverride,
+            emulatorsOverride: emulatorsPathOverride,
+            biosOverride: biosPathOverride
         )
     }
 
     private static func computePaths(
+        storageMode: StorageMode,
+        portableRoot: String,
         dataOverride: String,
         romsOverride: String,
         mediaOverride: String,
-        appOverride: String
+        appOverride: String,
+        emulatorsOverride: String,
+        biosOverride: String
     ) -> ESDEPaths {
         let dataURL = dataOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? nil
@@ -1225,12 +1603,37 @@ final class LibraryViewModel {
         let appURL = appOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? nil
             : ESDEPaths.expandTilde(in: appOverride)
+        let emulatorsURL = emulatorsOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? nil
+            : ESDEPaths.expandTilde(in: emulatorsOverride)
+        let biosURL = biosOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? nil
+            : ESDEPaths.expandTilde(in: biosOverride)
 
-        return ESDEPaths.defaultPaths(
-            esdeDataDirectoryOverride: dataURL,
-            romsDirectoryOverride: romsURL,
-            mediaDirectoryOverride: mediaURL,
-            esdeAppURLOverride: appURL
-        )
+        switch storageMode {
+        case .portable:
+            let trimmedRoot = portableRoot.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rootURL = trimmedRoot.isEmpty
+                ? PortableWorkspaceLayout.defaultRootDirectory()
+                : ESDEPaths.expandTilde(in: trimmedRoot)
+            return ESDEPaths.portablePaths(
+                rootDirectory: rootURL,
+                esdeDataDirectoryOverride: dataURL,
+                romsDirectoryOverride: romsURL,
+                mediaDirectoryOverride: mediaURL,
+                esdeAppURLOverride: appURL,
+                biosDirectoryOverride: biosURL,
+                emulatorsDirectoryOverride: emulatorsURL
+            )
+        case .standard:
+            return ESDEPaths.defaultPaths(
+                esdeDataDirectoryOverride: dataURL,
+                romsDirectoryOverride: romsURL,
+                mediaDirectoryOverride: mediaURL,
+                esdeAppURLOverride: appURL,
+                biosDirectoryOverride: biosURL,
+                emulatorsDirectoryOverride: emulatorsURL
+            )
+        }
     }
 }

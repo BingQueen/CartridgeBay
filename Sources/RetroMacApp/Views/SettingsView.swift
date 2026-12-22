@@ -43,7 +43,65 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
-            Section(RetroMacL10n.tr("settings.sectionPaths", "ES-DE 数据源路径（留空则自动读取）")) {
+            Section(RetroMacL10n.tr("settings.sectionStorageMode", "运行模式与便携目录")) {
+                Picker(RetroMacL10n.tr("settings.storageMode", "运行模式"), selection: $viewModel.storageMode) {
+                    Text(RetroMacL10n.tr("settings.modePortable", "Portable 便携模式")).tag(StorageMode.portable)
+                    Text(RetroMacL10n.tr("settings.modeStandard", "标准系统模式")).tag(StorageMode.standard)
+                }
+
+                if viewModel.storageMode == .portable {
+                    pathRow(
+                        title: RetroMacL10n.tr("settings.portableRoot", "便携根目录"),
+                        placeholder: PortableWorkspaceLayout.defaultRootDirectory().path,
+                        effectivePath: ESDEPaths.expandTilde(in: viewModel.portableRootPath).path,
+                        text: $viewModel.portableRootPath,
+                        chooseDirectories: true
+                    )
+                }
+
+                HStack {
+                    if viewModel.isESDEBundled {
+                        Label(RetroMacL10n.tr("settings.esdeBundled", "ES-DE 已内置于 App"), systemImage: "checkmark.seal.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    } else if viewModel.isESDEInstalled {
+                        Label(RetroMacL10n.tr("settings.esdeDetected", "已检测到外部 ES-DE"), systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label(RetroMacL10n.tr("settings.esdeMissing", "未检测到 ES-DE"), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button(RetroMacL10n.tr("settings.reopenWizard", "重新运行启动向导…")) {
+                        viewModel.presentSetupWizard()
+                    }
+                }
+            }
+
+            Section(RetroMacL10n.tr("settings.sectionPaths", "目录覆盖（留空则按当前模式自动解析）")) {
+                pathRow(
+                    title: RetroMacL10n.tr("settings.pathROMs", "ROM 目录"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动解析"),
+                    effectivePath: viewModel.paths.romsDirectory.path,
+                    text: $viewModel.romsPathOverride,
+                    chooseDirectories: true
+                )
+                pathRow(
+                    title: RetroMacL10n.tr("settings.pathBIOS", "BIOS 目录"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动解析"),
+                    effectivePath: viewModel.paths.biosDirectory?.path ?? RetroMacL10n.tr("settings.nativeEmulatorDirs", "各模拟器默认目录"),
+                    text: $viewModel.biosPathOverride,
+                    chooseDirectories: true
+                )
+                pathRow(
+                    title: RetroMacL10n.tr("settings.pathEmulators", "模拟器目录"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动解析"),
+                    effectivePath: viewModel.effectiveEmulatorsInstallDirectory.path,
+                    text: $viewModel.emulatorsPathOverride,
+                    chooseDirectories: true
+                )
                 pathRow(
                     title: RetroMacL10n.tr("settings.pathESDEData", "ES-DE 数据目录"),
                     placeholder: "~/ES-DE",
@@ -52,15 +110,8 @@ private struct GeneralSettingsTab: View {
                     chooseDirectories: true
                 )
                 pathRow(
-                    title: RetroMacL10n.tr("settings.pathROMs", "ROM 目录"),
-                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动从 es_settings.xml 读取"),
-                    effectivePath: viewModel.paths.romsDirectory.path,
-                    text: $viewModel.romsPathOverride,
-                    chooseDirectories: true
-                )
-                pathRow(
                     title: RetroMacL10n.tr("settings.pathMedia", "媒体封面目录"),
-                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动从 es_settings.xml 读取"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动解析"),
                     effectivePath: viewModel.paths.mediaDirectory.path,
                     text: $viewModel.mediaPathOverride,
                     chooseDirectories: true
@@ -158,10 +209,9 @@ private struct GeneralSettingsTab: View {
 private struct EmulatorsSettingsTab: View {
     @Bindable var viewModel: LibraryViewModel
 
-    private let builder = LaunchCommandBuilder()
-
     var body: some View {
         let _ = viewModel.localizationRevision
+        let builder = viewModel.makeLaunchCommandBuilder()
 
         VStack(spacing: 0) {
             HStack {

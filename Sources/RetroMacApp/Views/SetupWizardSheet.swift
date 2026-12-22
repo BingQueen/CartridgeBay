@@ -1,0 +1,894 @@
+import AppKit
+import RetroMacCore
+import SwiftUI
+
+struct SetupWizardSheet: View {
+    @Bindable var viewModel: LibraryViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Step: Int, CaseIterable {
+        case mode = 0
+        case directories = 1
+        case apps = 2
+
+        var title: String {
+            switch self {
+            case .mode:
+                return RetroMacL10n.tr("wizard.step.mode", "1. 运行模式")
+            case .directories:
+                return RetroMacL10n.tr("wizard.step.directories", "2. 目录配置")
+            case .apps:
+                return RetroMacL10n.tr("wizard.step.apps", "3. 内置程序与模拟器")
+            }
+        }
+    }
+
+    @State private var currentStep: Step = .mode
+    @State private var selectedMode: StorageMode
+    @State private var portableRoot: String
+    @State private var romsOverride: String
+    @State private var biosOverride: String
+    @State private var emulatorsOverride: String
+    @State private var esdeDataOverride: String
+    @State private var esdeAppOverride: String
+    @State private var showAdvancedPortableOverrides: Bool = false
+    @State private var wizardInstallingID: String?
+    @State private var wizardInstallMessage: String?
+    @State private var wizardInstallError: String?
+    @State private var wizardRefreshTick: Int = 0
+    @State private var showAllWizardEmulators: Bool = false
+    @State private var wizardInstallTask: Task<Void, Never>?
+
+    init(viewModel: LibraryViewModel) {
+        self.viewModel = viewModel
+        _selectedMode = State(initialValue: viewModel.storageMode)
+        _portableRoot = State(initialValue: viewModel.portableRootPath)
+        _romsOverride = State(initialValue: viewModel.romsPathOverride)
+        _biosOverride = State(initialValue: viewModel.biosPathOverride)
+        _emulatorsOverride = State(initialValue: viewModel.emulatorsPathOverride)
+        _esdeDataOverride = State(initialValue: viewModel.esdeDataPathOverride)
+        _esdeAppOverride = State(initialValue: viewModel.esdeAppPathOverride)
+    }
+
+    private var portableLayout: PortableWorkspaceLayout {
+        let trimmed = portableRoot.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rootURL = trimmed.isEmpty
+            ? PortableWorkspaceLayout.defaultRootDirectory()
+            : ESDEPaths.expandTilde(in: trimmed)
+        return PortableWorkspaceLayout(rootDirectory: rootURL)
+    }
+
+    private var effectiveEmulatorsURL: URL {
+        let trimmed = emulatorsOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return ESDEPaths.expandTilde(in: trimmed)
+        }
+        if selectedMode == .portable {
+            return portableLayout.emulatorsDirectory
+        }
+        return URL(fileURLWithPath: "/Applications", isDirectory: true)
+    }
+
+    private var effectiveESDEAppURL: URL {
+        let trimmed = esdeAppOverride.trimmingCharacters(in: .whitespacesAndNewlines)
+        let overrideURL = trimmed.isEmpty ? nil : ESDEPaths.expandTilde(in: trimmed)
+        return ESDEPaths.resolveESDEAppURL(
+            override: overrideURL,
+            bundledAppsDirectory: BundledAppsLocator.defaultDirectory,
+            emulatorsDirectory: selectedMode == .portable ? effectiveEmulatorsURL : nil
+        )
+    }
+
+    private var isEffectiveESDEBundled: Bool {
+        BundledAppsLocator.isBundledApp(effectiveESDEAppURL, in: BundledAppsLocator.defaultDirectory)
+    }
+
+    private var isEffectiveESDEInstalled: Bool {
+        FileManager.default.fileExists(atPath: effectiveESDEAppURL.path)
+    }
+
+    private var wizardSearchDirectories: [URL] {
+        var dirs: [URL] = []
+        if let bundled = BundledAppsLocator.defaultDirectory {
+            dirs.append(bundled)
+        }
+        if selectedMode == .portable || !emulatorsOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            dirs.append(effectiveEmulatorsURL)
+        }
+        dirs.append(contentsOf: FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask))
+        dirs.append(contentsOf: FileManager.default.urls(for: .applicationDirectory, in: .userDomainMask))
+        var unique: [URL] = []
+        var seen: Set<String> = []
+        for dir in dirs {
+            let p = dir.standardizedFileURL.path
+            if seen.insert(p).inserted {
+                unique.append(dir.standardizedFileURL)
+            }
+        }
+        return unique
+    }
+
+    var body: some View {
+        let _ = viewModel.localizationRevision
+
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    switch currentStep {
+                    case .mode:
+                        modeStepView
+                    case .directories:
+                        directoriesStepView
+                    case .apps:
+                        appsStepView
+                    }
+                }
+                .padding(24)
+            }
+
+            Divider()
+            footerBar
+        }
+        .frame(width: 680, height: 560)
+    }
+
+    // MARK: - Header & Footer
+
+    private var headerBar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(RetroMacL10n.tr("wizard.title", "欢迎使用 RetroMac"))
+                        .font(.title2.bold())
+                    Text(RetroMacL10n.tr("wizard.subtitle", "快速配置工作模式、模拟器和 BIOS 目录，开箱即用"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                ForEach(Step.allCases, id: \.rawValue) { step in
+                    let isActive = step == currentStep
+                    let isPassed = step.rawValue < currentStep.rawValue
+                    Button {
+                        currentStep = step
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: isPassed ? "checkmark.circle.fill" : (isActive ? "circle.inset.filled" : "circle"))
+                                .font(.caption)
+                            Text(step.title)
+                                .font(.caption.weight(isActive ? .semibold : .regular))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(isActive ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.08))
+                        .foregroundStyle(isActive ? Color.accentColor : (isPassed ? .primary : .secondary))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .background(.bar)
+    }
+
+    private var footerBar: some View {
+        HStack {
+            if viewModel.hasCompletedSetup {
+                Button(RetroMacL10n.tr("common.cancel", "取消")) {
+                    viewModel.isSetupWizardPresented = false
+                    dismiss()
+                }
+            } else {
+                Button(RetroMacL10n.tr("wizard.useDefaults", "使用默认配置跳过")) {
+                    finishSetup()
+                }
+                .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            if currentStep.rawValue > 0 {
+                Button(RetroMacL10n.tr("wizard.previous", "上一步")) {
+                    if let prev = Step(rawValue: currentStep.rawValue - 1) {
+                        currentStep = prev
+                    }
+                }
+            }
+
+            if currentStep != .apps {
+                Button(RetroMacL10n.tr("wizard.next", "下一步")) {
+                    if let next = Step(rawValue: currentStep.rawValue + 1) {
+                        currentStep = next
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button(RetroMacL10n.tr("wizard.finish", "完成并进入 RetroMac")) {
+                    finishSetup()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .background(.bar)
+    }
+
+    // MARK: - Step 1: Storage Mode
+
+    private var modeStepView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(RetroMacL10n.tr("wizard.modeHeading", "选择 RetroMac 数据与模拟器组织方式"))
+                .font(.headline)
+
+            modeCard(
+                mode: .portable,
+                icon: "externaldrive.fill.badge.checkmark",
+                title: RetroMacL10n.tr("wizard.modePortableTitle", "Portable 便携模式（默认推荐）"),
+                badge: RetroMacL10n.tr("wizard.recommended", "推荐"),
+                description: RetroMacL10n.tr(
+                    "wizard.modePortableDesc",
+                    "类似 RetroBat，将 ROM、BIOS、模拟器、存档与 ES-DE 配置集中在同一个根目录（默认 ~/RetroMac，可随时选到外置硬盘），不污染系统目录，方便备份与迁移。"
+                ),
+                bullets: [
+                    "roms/ — 集中存放各机种游戏 ROM",
+                    "bios/ — 集中存放模拟器 BIOS 文件",
+                    "emulators/ — 自动下载与管理独立模拟器",
+                    "es-de/ & saves/ — ES-DE 媒体库与存档"
+                ]
+            )
+
+            modeCard(
+                mode: .standard,
+                icon: "macbook",
+                title: RetroMacL10n.tr("wizard.modeStandardTitle", "标准系统模式"),
+                badge: nil,
+                description: RetroMacL10n.tr(
+                    "wizard.modeStandardDesc",
+                    "沿用 macOS 传统分散目录（~/ROMs、~/ES-DE、/Applications），适合已经深度配置好现有 ES-DE 环境的用户。"
+                ),
+                bullets: [
+                    "~/ROMs & ~/ES-DE — 复用系统现有 ES-DE 数据源",
+                    "/Applications — 复用系统已安装的模拟器"
+                ]
+            )
+        }
+    }
+
+    private func modeCard(
+        mode: StorageMode,
+        icon: String,
+        title: String,
+        badge: String?,
+        description: String,
+        bullets: [String]
+    ) -> some View {
+        let isSelected = selectedMode == mode
+        return Button {
+            selectedMode = mode
+        } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 32)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        if let badge {
+                            Text(badge)
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.16))
+                                .foregroundStyle(Color.accentColor)
+                                .clipShape(Capsule())
+                        }
+                        Spacer()
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    }
+
+                    Text(description)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(bullets, id: \.self) { bullet in
+                            Text("• \(bullet)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? Color.accentColor.opacity(0.08) : Color(nsColor: .controlBackgroundColor))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.22), lineWidth: isSelected ? 1.5 : 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Step 2: Directories
+
+    private var directoriesStepView: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if selectedMode == .portable {
+                Text(RetroMacL10n.tr("wizard.portableRootHeading", "选择 Portable 便携根目录"))
+                    .font(.headline)
+
+                directoryPickerRow(
+                    title: RetroMacL10n.tr("wizard.portableRootLabel", "便携根目录"),
+                    placeholder: PortableWorkspaceLayout.defaultRootDirectory().path,
+                    text: $portableRoot,
+                    helperText: RetroMacL10n.tr("wizard.portableRootHint", "完成后将自动创建 roms / bios / emulators / saves / es-de 子目录")
+                )
+
+                GroupBox(RetroMacL10n.tr("wizard.autoSubdirs", "自动规划的子目录")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        subdirRow("ROMs", path: romsOverride.isEmpty ? portableLayout.romsDirectory.path : romsOverride)
+                        subdirRow("BIOS", path: biosOverride.isEmpty ? portableLayout.biosDirectory.path : biosOverride)
+                        subdirRow(RetroMacL10n.tr("wizard.emulatorsLabel", "模拟器"), path: emulatorsOverride.isEmpty ? portableLayout.emulatorsDirectory.path : emulatorsOverride)
+                        subdirRow(RetroMacL10n.tr("wizard.savesLabel", "存档"), path: portableLayout.savesDirectory.path)
+                        subdirRow("ES-DE", path: esdeDataOverride.isEmpty ? portableLayout.esdeDataDirectory.path : esdeDataOverride)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
+                }
+
+                DisclosureGroup(
+                    RetroMacL10n.tr("wizard.customOverrides", "单独指定模拟器 / BIOS / ROM 目录（可选）"),
+                    isExpanded: $showAdvancedPortableOverrides
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        directoryPickerRow(
+                            title: RetroMacL10n.tr("wizard.emulatorsDir", "模拟器目录"),
+                            placeholder: portableLayout.emulatorsDirectory.path,
+                            text: $emulatorsOverride,
+                            helperText: nil
+                        )
+                        directoryPickerRow(
+                            title: RetroMacL10n.tr("wizard.biosDir", "BIOS 目录"),
+                            placeholder: portableLayout.biosDirectory.path,
+                            text: $biosOverride,
+                            helperText: nil
+                        )
+                        directoryPickerRow(
+                            title: RetroMacL10n.tr("wizard.romsDir", "ROM 目录"),
+                            placeholder: portableLayout.romsDirectory.path,
+                            text: $romsOverride,
+                            helperText: nil
+                        )
+                        directoryPickerRow(
+                            title: RetroMacL10n.tr("wizard.esdeDataDir", "ES-DE 数据目录"),
+                            placeholder: portableLayout.esdeDataDirectory.path,
+                            text: $esdeDataOverride,
+                            helperText: nil
+                        )
+                    }
+                    .padding(.top, 8)
+                }
+            } else {
+                Text(RetroMacL10n.tr("wizard.standardDirsHeading", "配置模拟器、BIOS 与 ROM 目录"))
+                    .font(.headline)
+
+                Text(RetroMacL10n.tr("wizard.standardDirsHint", "留空将自动使用系统默认路径（~/ROMs、~/ES-DE、/Applications）。"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+
+                directoryPickerRow(
+                    title: RetroMacL10n.tr("wizard.romsDir", "ROM 目录"),
+                    placeholder: "~/ROMs",
+                    text: $romsOverride,
+                    helperText: nil
+                )
+                directoryPickerRow(
+                    title: RetroMacL10n.tr("wizard.biosDir", "BIOS 目录"),
+                    placeholder: RetroMacL10n.tr("wizard.biosAutoHint", "留空则按各模拟器默认 BIOS 目录检测"),
+                    text: $biosOverride,
+                    helperText: nil
+                )
+                directoryPickerRow(
+                    title: RetroMacL10n.tr("wizard.emulatorsDir", "模拟器目录"),
+                    placeholder: "/Applications",
+                    text: $emulatorsOverride,
+                    helperText: nil
+                )
+                directoryPickerRow(
+                    title: RetroMacL10n.tr("wizard.esdeDataDir", "ES-DE 数据目录"),
+                    placeholder: "~/ES-DE",
+                    text: $esdeDataOverride,
+                    helperText: nil
+                )
+            }
+        }
+    }
+
+    private func subdirRow(_ label: String, path: String) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.caption.bold())
+                .frame(width: 68, alignment: .leading)
+            Text(path)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer()
+        }
+    }
+
+    private func directoryPickerRow(
+        title: String,
+        placeholder: String,
+        text: Binding<String>,
+        helperText: String?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            HStack {
+                TextField(placeholder, text: text)
+                    .textFieldStyle(.roundedBorder)
+                Button(RetroMacL10n.tr("common.choose", "选择…")) {
+                    if let url = pickDirectory() {
+                        text.wrappedValue = url.path
+                    }
+                }
+                if !text.wrappedValue.isEmpty && title != RetroMacL10n.tr("wizard.portableRootLabel", "便携根目录") {
+                    Button {
+                        text.wrappedValue = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let helperText {
+                Text(helperText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Step 3: Bundled Apps & Emulators
+
+    private var appsStepView: some View {
+        let _ = wizardRefreshTick
+        let checker = EmulatorUpdateChecker(searchDirectories: wizardSearchDirectories)
+        let featuredIDs = ["retroarch", "dolphin", "pcsx2", "duckstation", "ppsspp"]
+        let displayedDescriptors: [ManagedEmulatorDescriptor] = showAllWizardEmulators
+            ? EmulatorCatalog.all.filter { $0.id != "es-de" }
+            : featuredIDs.compactMap { EmulatorCatalog.descriptor(id: $0) }
+        let displayedStatuses = displayedDescriptors.map { checker.inspectLocal(descriptor: $0) }
+        let isBusy = wizardInstallingID != nil
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Text(RetroMacL10n.tr("wizard.appsHeading", "内置程序与模拟器一键自动安装"))
+                    .font(.headline)
+                Spacer()
+                if isBusy {
+                    Button(RetroMacL10n.tr("wizard.stopBatch", "停止")) {
+                        wizardInstallTask?.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    Button {
+                        installRecommendedBundle()
+                    } label: {
+                        Label(
+                            RetroMacL10n.tr("wizard.installBundle", "推荐套件"),
+                            systemImage: "sparkles"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(RetroMacL10n.tr("wizard.installBundleHelp", "一键安装 ES-DE + RetroArch"))
+
+                    Button {
+                        installAllInWizard()
+                    } label: {
+                        Label(
+                            RetroMacL10n.tr("wizard.installAll", "一键安装全部"),
+                            systemImage: "arrow.down.circle.fill"
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .help(RetroMacL10n.tr("wizard.installAllHelp", "自动下载并安装 ES-DE 及全部 15 款模拟器到模拟器目录"))
+                }
+            }
+
+            if let message = wizardInstallMessage {
+                HStack(spacing: 8) {
+                    if isBusy {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                    Text(message)
+                        .font(.caption)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            if let error = wizardInstallError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.orange.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // ES-DE Bundled / Installed Status Card
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Image(systemName: "tv.fill")
+                            .font(.title3)
+                            .foregroundStyle(isEffectiveESDEInstalled ? .green : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text("ES-DE（大屏手柄前端）")
+                                    .font(.subheadline.bold())
+                                if isEffectiveESDEBundled {
+                                    statusPill(RetroMacL10n.tr("wizard.bundledInApp", "已内置于 App"), color: .green)
+                                } else if isEffectiveESDEInstalled {
+                                    statusPill(RetroMacL10n.tr("wizard.ready", "已就绪"), color: .green)
+                                } else {
+                                    statusPill(RetroMacL10n.tr("wizard.notFound", "未安装"), color: .orange)
+                                }
+                            }
+                            Text(effectiveESDEAppURL.path)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+
+                        if wizardInstallingID == "es-de" {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text(RetroMacL10n.tr("wizard.downloading", "下载配置中…"))
+                                    .font(.caption)
+                            }
+                        } else if !isEffectiveESDEInstalled {
+                            Button(RetroMacL10n.tr("wizard.autoInstallESDE", "一键下载安装")) {
+                                if let esde = EmulatorCatalog.descriptor(id: "es-de") {
+                                    installSingleInWizard(esde)
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(isBusy)
+                        }
+                    }
+
+                    if !isEffectiveESDEInstalled {
+                        HStack(spacing: 8) {
+                            Button(RetroMacL10n.tr("wizard.pickESDEApp", "选择已有 ES-DE.app…")) {
+                                if let app = pickAppBundle() {
+                                    esdeAppOverride = app.path
+                                }
+                            }
+                            .controlSize(.small)
+                            .disabled(isBusy)
+
+                            Button(RetroMacL10n.tr("wizard.openWebsite", "官网手动下载")) {
+                                if let url = URL(string: "https://es-de.org/#Download") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                .padding(4)
+            }
+
+            // Other Emulators Auto-Download & Install List
+            GroupBox {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text(RetroMacL10n.tr("wizard.coreEmulators", "独立模拟器（点击直接下载 DMG/压缩包并自动安装到模拟器目录）"))
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(showAllWizardEmulators
+                            ? RetroMacL10n.tr("wizard.showFeatured", "仅显示常用 5 款")
+                            : RetroMacL10n.tr("wizard.showAllEmulators", "展开全部 15 款")) {
+                            showAllWizardEmulators.toggle()
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+
+                    Divider()
+
+                    ForEach(displayedStatuses, id: \.id) { status in
+                        let isInstalled = status.installedAppURL != nil
+                        let isBundled = status.installedAppURL.map {
+                            BundledAppsLocator.isBundledApp($0, in: BundledAppsLocator.defaultDirectory)
+                        } ?? false
+                        HStack {
+                            Image(systemName: isInstalled ? "checkmark.circle.fill" : "arrow.down.circle")
+                                .foregroundStyle(isInstalled ? .green : .secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(status.descriptor.displayName)
+                                        .font(.subheadline.weight(.medium))
+                                    if isBundled {
+                                        statusPill(RetroMacL10n.tr("wizard.bundledShort", "内置"), color: .green)
+                                    } else if let ver = status.installedVersion {
+                                        Text(ver)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Text(status.descriptor.localizedSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+
+                            if wizardInstallingID == status.id {
+                                HStack(spacing: 6) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                    Text(RetroMacL10n.tr("wizard.downloading", "下载配置中…"))
+                                        .font(.caption)
+                                }
+                            } else if isInstalled {
+                                Text(RetroMacL10n.tr("wizard.installed", "已就绪"))
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                            } else {
+                                Button(RetroMacL10n.tr("wizard.autoInstallButton", "一键下载安装")) {
+                                    installSingleInWizard(status.descriptor)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(isBusy)
+                            }
+                        }
+                        if status.id != displayedStatuses.last?.id {
+                            Divider()
+                        }
+                    }
+                }
+                .padding(4)
+            }
+
+            Text(RetroMacL10n.fmt(
+                "wizard.installDestinationNote",
+                "自动下载解压后将直接配置到：%@（已自动移除 macOS 隔离属性）",
+                effectiveEmulatorsURL.path
+            ))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func installSingleInWizard(_ descriptor: ManagedEmulatorDescriptor) {
+        guard wizardInstallingID == nil else { return }
+        let targetDir = effectiveEmulatorsURL
+        wizardInstallingID = descriptor.id
+        wizardInstallError = nil
+        wizardInstallMessage = RetroMacL10n.fmt(
+            "wizard.installingProgress",
+            "正在下载 %@ 安装包并自动解压配置到 %@…",
+            descriptor.displayName,
+            targetDir.lastPathComponent
+        )
+
+        wizardInstallTask = Task {
+            do {
+                let result = try await viewModel.downloadAndInstallEmulator(
+                    descriptor: descriptor,
+                    into: targetDir
+                )
+                if descriptor.id == "es-de" && esdeAppOverride.isEmpty {
+                    esdeAppOverride = result.installedAppURL.path
+                }
+                let ver = result.installedVersion.map { " (\($0))" } ?? ""
+                wizardInstallingID = nil
+                wizardInstallTask = nil
+                wizardRefreshTick += 1
+                wizardInstallMessage = RetroMacL10n.fmt(
+                    "wizard.installSuccess",
+                    "已自动安装 %@%@ 到 %@",
+                    descriptor.displayName,
+                    ver,
+                    result.installedAppURL.path
+                )
+            } catch {
+                wizardInstallingID = nil
+                wizardInstallTask = nil
+                wizardInstallMessage = nil
+                wizardInstallError = RetroMacL10n.fmt(
+                    "wizard.installFailed",
+                    "%@ 自动安装失败：%@",
+                    descriptor.displayName,
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func installRecommendedBundle() {
+        let descriptors = ["es-de", "retroarch"].compactMap { EmulatorCatalog.descriptor(id: $0) }
+        installBatchInWizard(
+            descriptors: descriptors,
+            alreadyReadyMessage: RetroMacL10n.tr("wizard.bundleAlreadyReady", "ES-DE 与 RetroArch 均已就绪，无需重复安装。")
+        )
+    }
+
+    private func installAllInWizard() {
+        showAllWizardEmulators = true
+        installBatchInWizard(
+            descriptors: EmulatorCatalog.all.filter(\.supportsAutomatedInstall),
+            alreadyReadyMessage: RetroMacL10n.tr("wizard.allAlreadyReady", "ES-DE 与全部模拟器均已就绪，无需重复安装。")
+        )
+    }
+
+    private func installBatchInWizard(
+        descriptors: [ManagedEmulatorDescriptor],
+        alreadyReadyMessage: String
+    ) {
+        guard wizardInstallingID == nil else { return }
+        let targetDir = effectiveEmulatorsURL
+        let checker = EmulatorUpdateChecker(searchDirectories: wizardSearchDirectories)
+        let queue = descriptors.filter { checker.inspectLocal(descriptor: $0).installedAppURL == nil }
+
+        guard !queue.isEmpty else {
+            wizardInstallError = nil
+            wizardInstallMessage = alreadyReadyMessage
+            return
+        }
+
+        wizardInstallError = nil
+        wizardInstallTask = Task {
+            var installedNames: [String] = []
+            var failedItems: [String] = []
+
+            for (index, descriptor) in queue.enumerated() {
+                if Task.isCancelled { break }
+                wizardInstallingID = descriptor.id
+                wizardInstallMessage = RetroMacL10n.fmt(
+                    "wizard.batchProgress",
+                    "正在安装 (%d/%d)：%@ → %@…",
+                    index + 1,
+                    queue.count,
+                    descriptor.displayName,
+                    targetDir.lastPathComponent
+                )
+                do {
+                    let result = try await viewModel.downloadAndInstallEmulator(
+                        descriptor: descriptor,
+                        into: targetDir
+                    )
+                    if descriptor.id == "es-de" && esdeAppOverride.isEmpty {
+                        esdeAppOverride = result.installedAppURL.path
+                    }
+                    installedNames.append(descriptor.displayName)
+                    wizardRefreshTick += 1
+                } catch {
+                    failedItems.append("\(descriptor.displayName)（\(error.localizedDescription)）")
+                }
+            }
+
+            let wasCancelled = Task.isCancelled
+            wizardInstallingID = nil
+            wizardInstallTask = nil
+
+            if wasCancelled {
+                wizardInstallMessage = RetroMacL10n.fmt(
+                    "wizard.batchCancelled",
+                    "已停止批量安装：已完成 %d 款（%@）",
+                    installedNames.count,
+                    installedNames.joined(separator: "、")
+                )
+            } else if failedItems.isEmpty {
+                wizardInstallMessage = RetroMacL10n.fmt(
+                    "wizard.batchAllSuccess",
+                    "已全部安装完成（共 %d 款），均已配置到 %@",
+                    installedNames.count,
+                    targetDir.path
+                )
+            } else {
+                wizardInstallMessage = RetroMacL10n.fmt(
+                    "wizard.batchPartialSuccess",
+                    "批量安装完成：成功 %d 款，失败 %d 款",
+                    installedNames.count,
+                    failedItems.count
+                )
+                wizardInstallError = failedItems.joined(separator: "\n")
+            }
+        }
+    }
+
+    private func statusPill(_ title: String, color: Color) -> some View {
+        Text(title)
+            .font(.caption2.bold())
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.15))
+            .foregroundStyle(color)
+            .clipShape(Capsule())
+    }
+
+    // MARK: - Actions
+
+    private func finishSetup() {
+        viewModel.completeSetupWizard(
+            mode: selectedMode,
+            portableRoot: portableRoot,
+            romsOverride: romsOverride,
+            biosOverride: biosOverride,
+            emulatorsOverride: emulatorsOverride,
+            esdeDataOverride: esdeDataOverride,
+            esdeAppOverride: esdeAppOverride
+        )
+        dismiss()
+    }
+
+    private func pickDirectory() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func pickAppBundle() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        panel.treatsFilePackagesAsDirectories = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}

@@ -195,26 +195,25 @@ jobs:
           TAG_NAME: ${{ steps.version.outputs.tag_name }}
           DMG_NAME: ${{ steps.version.outputs.dmg_name }}
         run: |
-          cat > release_notes.md <<'EOF'
+          cat > release_notes.md <<EOF
           ### 版本说明
 
-          RetroMac `v0.6.0` 为当前全功能汇总版：
-          - **核心与数据**：ES-DE 单一数据源封面墙、大屏模式切换与 `gamelist.xml` 写入锁、拖拽 ROM 三层识别与 `.cue`/`.m3u` 成组导入、无损元数据编辑、IGDB / ScreenScraper 刮削器、键盘与手柄导航、应用内更新检查。
-          - **5 语言原生本地化**：完整适配简体中文 / 繁體中文 / English / 日本語 / 한국어，支持应用内即时切换。
-          - **15 款独立模拟器 + ES-DE**：支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包与 `/releases/latest` 404 回退（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Snes9x / RPCS3 / Cemu / Azahar / melonDS / mGBA / Flycast / xemu / ares / Vita3K）。
-          - **配置与存档同步**：7 款模拟器画质/手柄预设无损同步（含 `.retromac.bak` 备份恢复），10 款模拟器 / 12 处存档目录快照备份与 iCloud 符号链接同步。
-          - **核心与 BIOS 体检**：纯本地检测 8 项常见 BIOS 目录与 RetroArch `.dylib` 核心安装状态，支持拖拽玩家自有 BIOS 文件自动归位（不内置也不提供任何版权文件）。
-          - **22 个内置回退机种**：未安装 ES-DE 时亦包含 Saturn / PC Engine 等 22 个机种规则；SonarCloud Quality Gate `OK`，`RetroMacCore` 纯 `Foundation` 零第三方依赖。
+          RetroMac \`${TAG_NAME}\` 更新亮点：
+          - **首次启动向导 & 默认 Portable 便携模式**：支持统一便携根目录（默认 \`~/RetroMac\`，自动创建 \`roms/\`、\`bios/\`、\`emulators/\`、\`saves/\`、\`es-de/\`），并支持 App 内置 \`BundledApps/\` 优先检测与打包脚本 \`packaging/bundle-apps.sh\`。
+          - **全自动一键安装全部模拟器**：ES-DE、Dolphin、PPSSPP 与全部 15 款独立模拟器均支持一键下载 DMG/压缩包、自动接受 DMG 许可协议、解压安装至 \`emulators/\` 并清除 quarantine 隔离属性；新增启动向导与模拟器中心「一键安装全部」批量安装与中止功能。
+          - **防 GitHub 限流自动回退**：模拟器版本检查遇到 GitHub API 403 限流时自动回退 Homebrew Cask CDN；应用内检查更新遇到 403 时自动回退 GitHub Releases Atom Feed。
+          - **一键开启全部云同步**：存档管理新增「一键开启全部云同步」按钮，批量将所有模拟器存档链接至 iCloud Drive / 自定义云盘目录。
+          - **刮削器语言偏好与合规完善**：刮削语言升级为「默认语言优先 / 英文优先 / 原版」（自动跟随当前界面/系统语言），新增 \`THIRD_PARTY_NOTICES.md\`，并清理全部 Swift 6 严格并发编译警告。
 
-          已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
+          已通过 \`macos-15\` CI 单元测试与 Universal 构建校验，欢迎在 Issues 提交体验问题。
 
           ### 安装说明（未公证社区构建）
 
-          本构建为 Universal 二进制（Apple Silicon `arm64` + Intel `x86_64`），已使用 Ad-hoc 签名。拖入 `/Applications` 后若 macOS Gatekeeper 提示“已损坏”或“无法验证开发者”，请在终端执行：
+          本构建为 Universal 二进制（Apple Silicon \`arm64\` + Intel \`x86_64\`），已使用 Ad-hoc 签名。拖入 \`/Applications\` 后若 macOS Gatekeeper 提示“已损坏”或“无法验证开发者”，请在终端执行：
 
-          ```bash
+          \`\`\`bash
           xattr -cr /Applications/RetroMac.app
-          ```
+          \`\`\`
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber

@@ -887,7 +887,7 @@ final class LibraryViewModel {
     // MARK: - V4: Keyboard / Gamepad Navigation, App Updates & Save Sync
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
     }
 
     var effectiveSaveCloudRoot: URL {

@@ -201,7 +201,7 @@ jobs:
             cat > release_notes.md <<'EOF'
           ### 版本说明
 
-          本版本包含 V1–V4 全部核心功能（ES-DE 单一数据源封面墙、大屏切换与写入锁、拖拽识别成组导入、无损元数据编辑、IGDB / ScreenScraper 刮削器、模拟器安装更新与画质/手柄预设同步、存档管理与 iCloud 同步、键盘/手柄导航及应用内更新检查），并在 v0.7.0 新增 5 语言原生本地化（简体中文 / 繁體中文 / English / 日本語 / 한국어）与应用内语言即时切换，同时完成 SonarCloud 代码质量清理（Quality Gate `OK`、`RetroMacCore` 纯 `Foundation` 零第三方依赖）。已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
+          本版本包含 V1–V4 全部核心功能与 5 语言原生本地化（简体中文 / 繁體中文 / English / 日本語 / 한국어，支持应用内即时切换），并在 v0.8.0 将内置托管模拟器从 6 款扩展至 **15 款独立模拟器 + ES-DE**（新增 RPCS3、Cemu、Azahar、melonDS、mGBA、Flycast、xemu、ares、Vita3K）：支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包与 `/releases/latest` 404 回退、**7 款模拟器**画质与手柄预设同步（新增 Azahar / Flycast）、**10 款模拟器 / 12 处存档目录**备份与 iCloud 同步、**20 个**内置回退机种、ROM 后缀与 IGDB / ScreenScraper 平台映射扩展。同时保持 SonarCloud Quality Gate `OK` 与 `RetroMacCore` 纯 `Foundation` 零第三方依赖。已通过 `macos-15` CI 单元测试与 Universal 构建校验，尚待更多实机反馈，欢迎在 Issues 提交体验问题。
 
           ### 安装说明（未公证社区构建）
 

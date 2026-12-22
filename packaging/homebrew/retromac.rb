@@ -1,5 +1,5 @@
 cask "retromac" do
-  version "0.7.0"
+  version "0.8.0"
   sha256 :no_check
 
   url "https://github.com/BingQueen/RetroMac/releases/download/v#{version}/RetroMac-#{version}-macOS.dmg",

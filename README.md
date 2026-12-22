@@ -75,6 +75,7 @@ flowchart LR
 - **模拟器与配置中心（RetroBat 模式）**
   - 一键检测本地版本与上游更新，支持直链 `.dmg` / `.zip` / `.tar.xz` 下载、解压安装到 `/Applications`（或 `~/Applications`）并自动清除 quarantine 属性。
   - 安全预览并无损同步全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
+  - 内置**核心与 BIOS 体检**（纯本地检测，不附带版权文件）：扫描 DuckStation / RetroArch / PCSX2 / Saturn / Flycast / PCE-CD / melonDS / GBA BIOS 与 RetroArch `.dylib` 核心安装状态，支持拖入玩家自有 BIOS 文件自动归位。
 - **存档集中管理与 iCloud 云同步**
   - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、RPCS3、Cemu、Azahar、Flycast、Vita3K 等 **10 款模拟器 / 12 处存档目录**，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
 

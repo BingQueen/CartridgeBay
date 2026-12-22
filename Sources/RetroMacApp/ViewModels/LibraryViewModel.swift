@@ -148,6 +148,7 @@ final class LibraryViewModel {
     var installingEmulatorID: String?
     var emulatorPresetProfile: EmulatorPresetProfile
     var configSyncRevision: Int = 0
+    var biosAuditRevision: Int = 0
 
     // V4: Keyboard / gamepad navigation, app updates & save cloud sync
     var coverGridColumnCount: Int = 4
@@ -854,6 +855,79 @@ final class LibraryViewModel {
             statusMessage = RetroMacL10n.fmt("status.configRestored", "已恢复 %d 个原始模拟器配置文件备份", count)
         } else {
             statusMessage = RetroMacL10n.tr("status.configNoBackup", "没有找到可恢复的 .retromac.bak 备份文件")
+        }
+    }
+
+    // MARK: - Core & BIOS Audit
+
+    func inspectBIOSStatuses() -> [BIOSCheckResult] {
+        BIOSAndCoreAuditService().inspectBIOS()
+    }
+
+    func inspectRetroArchCoreStatuses() -> [RetroArchCoreCheckResult] {
+        BIOSAndCoreAuditService().inspectRetroArchCores(systems: systems, findRules: findRules)
+    }
+
+    func importBIOSFiles(_ urls: [URL], into requirement: BIOSRequirement?) {
+        guard !urls.isEmpty else { return }
+        let service = BIOSAndCoreAuditService()
+
+        if let requirement {
+            do {
+                let copied = try service.importBIOSFiles(urls, into: requirement)
+                biosAuditRevision += 1
+                statusMessage = RetroMacL10n.fmt("status.biosImported", "已导入 %d 个 BIOS 文件", copied.count)
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+            return
+        }
+
+        let outcome = service.autoImportBIOSFiles(urls)
+        biosAuditRevision += 1
+        if !outcome.failures.isEmpty {
+            alertMessage = outcome.failures.joined(separator: "\n")
+        } else if outcome.importedCount > 0 && outcome.unmatchedFiles.isEmpty {
+            statusMessage = RetroMacL10n.fmt("status.biosAutoImported", "已自动归位 %d 个 BIOS 文件", outcome.importedCount)
+        } else if outcome.importedCount > 0 {
+            statusMessage = RetroMacL10n.fmt(
+                "status.biosAutoPartial",
+                "已归位 %d 个 BIOS，%d 个未识别（可使用对应行的「导入…」手动指定）",
+                outcome.importedCount,
+                outcome.unmatchedFiles.count
+            )
+        } else {
+            statusMessage = RetroMacL10n.tr(
+                "status.biosNoMatch",
+                "未自动匹配到已知 BIOS 文件名，请使用对应行的「导入…」手动指定目录"
+            )
+        }
+    }
+
+    func openBIOSLocation(_ result: BIOSCheckResult) {
+        if let matched = result.matchedFileURL, FileManager.default.fileExists(atPath: matched.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([matched])
+            return
+        }
+        try? FileManager.default.createDirectory(at: result.targetDirectoryURL, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(result.targetDirectoryURL)
+    }
+
+    func openRetroArchCoresFolder() {
+        let dirs = BIOSAndCoreAuditService().retroArchCoreDirectories(findRules: findRules)
+        guard let target = dirs.first else { return }
+        try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(target)
+    }
+
+    func launchRetroArchApp() {
+        guard let descriptor = EmulatorCatalog.descriptor(id: "retroarch") else { return }
+        let status = EmulatorUpdateChecker().inspectLocal(descriptor: descriptor)
+        if let appURL = status.installedAppURL {
+            let config = NSWorkspace.OpenConfiguration()
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+        } else {
+            NSWorkspace.shared.open(descriptor.homepageURL)
         }
     }
 

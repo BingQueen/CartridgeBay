@@ -140,7 +140,7 @@ final class ESSystemsAndFindRulesTests: XCTestCase {
         XCTAssertEqual(loaded[1].name, "homebrew")
     }
 
-    func testBuiltInFallbackCoversFifteenEmulatorsAndTwentySystems() {
+    func testBuiltInFallbackCoversFifteenEmulatorsAndTwentyTwoSystems() {
         let rules = ESFindRulesParser.builtInFallbackRules()
         let expectedEmulators = [
             "RETROARCH", "DOLPHIN", "PCSX2", "PPSSPP", "DUCKSTATION", "SNES9X",
@@ -152,7 +152,10 @@ final class ESSystemsAndFindRulesTests: XCTestCase {
 
         let romsRoot = URL(fileURLWithPath: "/Users/tester/ROMs", isDirectory: true)
         let systems = ESSystemsParser.builtInFallbackSystems(romsDirectory: romsRoot)
-        XCTAssertEqual(systems.count, 20)
+        XCTAssertEqual(systems.count, 22)
+        let systemNames = Set(systems.map(\.name))
+        XCTAssertTrue(systemNames.contains("saturn"))
+        XCTAssertTrue(systemNames.contains("pcengine"))
         for system in systems {
             XCTAssertFalse(system.commands.isEmpty, "System \(system.name) must have at least one launch command")
         }

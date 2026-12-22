@@ -75,6 +75,7 @@ flowchart LR
 - **Emulator Manager & RetroBat-Style Config Sync**
   - Detects installed `.app` versions and checks upstream releases; supports one-click download/install (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`) with automatic quarantine removal.
   - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config with automatic `.retromac.bak` backups and one-click restore.
+  - Built-in **Core & BIOS Health Check** (local-only, zero copyrighted files bundled): checks BIOS directories for DuckStation, RetroArch, PCSX2, Saturn, Flycast, PCE-CD, melonDS, and GBA plus installed RetroArch `.dylib` cores, with drag-and-drop BIOS auto-routing.
 - **Save Manager & iCloud Symlink Sync**
   - Centralizes **12 save folders across 10 emulators** (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar, Flycast, and Vita3K) with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
 

@@ -197,9 +197,19 @@ public enum ESSystemsParser {
                 ("RetroArch Genesis Plus GX", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/genesis_plus_gx_libretro.dylib %ROM%"),
                 ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
             ]),
+            make("saturn", "Sega Saturn", [".bin", ".cue", ".chd", ".iso", ".m3u", ".mds"], [
+                ("RetroArch Beetle Saturn", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mednafen_saturn_libretro.dylib %ROM%"),
+                ("RetroArch Kronos", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/kronos_libretro.dylib %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
+            ]),
             make("dreamcast", "Sega Dreamcast", [".cdi", ".chd", ".cue", ".gdi", ".m3u"], [
                 ("RetroArch Flycast", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/flycast_libretro.dylib %ROM%"),
                 ("Flycast (Standalone)", "%EMULATOR_FLYCAST% %ROM%")
+            ]),
+            make("pcengine", "NEC PC Engine / TurboGrafx-16", [".pce", ".ccd", ".chd", ".cue", ".zip", ".7z"], [
+                ("RetroArch Beetle PCE", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mednafen_pce_libretro.dylib %ROM%"),
+                ("RetroArch Beetle PCE Fast", "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mednafen_pce_fast_libretro.dylib %ROM%"),
+                ("ares (Standalone)", "%EMULATOR_ARES% --fullscreen %ROM%")
             ]),
             make("xbox", "Microsoft Xbox", [".iso", ".xiso"], [
                 ("xemu (Standalone)", "%EMULATOR_XEMU% -full-screen -dvd_path %ROM%")

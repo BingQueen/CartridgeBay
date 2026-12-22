@@ -1,6 +1,7 @@
 import AppKit
 import RetroMacCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct EmulatorManagerSheet: View {
     let viewModel: LibraryViewModel
@@ -9,6 +10,7 @@ struct EmulatorManagerSheet: View {
     private enum ManagerTab: String, CaseIterable, Identifiable {
         case installers
         case presets
+        case coresAndBIOS
 
         var id: String { rawValue }
 
@@ -18,6 +20,8 @@ struct EmulatorManagerSheet: View {
                 return RetroMacL10n.tr("emulator.tab.installers", "安装与更新")
             case .presets:
                 return RetroMacL10n.tr("emulator.tab.presets", "画质与手柄预设")
+            case .coresAndBIOS:
+                return RetroMacL10n.tr("emulator.tab.coresAndBIOS", "核心与 BIOS")
             }
         }
     }
@@ -25,6 +29,7 @@ struct EmulatorManagerSheet: View {
     @State private var selectedTab: ManagerTab = .installers
     @State private var draftProfile: EmulatorPresetProfile
     @State private var selectedEmulatorIDs: Set<String>
+    @State private var isBIOSDropTargeted: Bool = false
 
     init(viewModel: LibraryViewModel) {
         self.viewModel = viewModel
@@ -59,7 +64,7 @@ struct EmulatorManagerSheet: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 240)
+                .frame(width: 340)
             }
             .padding(18)
 
@@ -71,6 +76,8 @@ struct EmulatorManagerSheet: View {
                     installersTab
                 case .presets:
                     presetsTab
+                case .coresAndBIOS:
+                    coresAndBIOSTab
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,7 +100,7 @@ struct EmulatorManagerSheet: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
-        .frame(width: 760, height: 560)
+        .frame(width: 820, height: 580)
         .task {
             if viewModel.emulatorStatuses.isEmpty {
                 viewModel.refreshLocalEmulatorStatuses()
@@ -413,5 +420,264 @@ struct EmulatorManagerSheet: View {
                 .padding(12)
             }
         }
+    }
+
+    // MARK: - Cores & BIOS Tab
+
+    private var coresAndBIOSTab: some View {
+        let _ = viewModel.biosAuditRevision
+        let biosResults = viewModel.inspectBIOSStatuses()
+        let coreResults = viewModel.inspectRetroArchCoreStatuses()
+        let biosReadyCount = biosResults.filter(\.isPresent).count
+        let coresInstalledCount = coreResults.filter(\.isInstalled).count
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(
+                    RetroMacL10n.fmt(
+                        "bios.summary",
+                        "BIOS：%d/%d 已就绪 · RetroArch 核心：%d/%d 已安装",
+                        biosReadyCount,
+                        biosResults.count,
+                        coresInstalledCount,
+                        coreResults.count
+                    )
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Button {
+                    let urls = pickBIOSFiles(title: RetroMacL10n.tr("bios.pickTitle", "选择要自动归位的 BIOS 文件"))
+                    viewModel.importBIOSFiles(urls, into: nil)
+                } label: {
+                    Label(RetroMacL10n.tr("bios.smartImport", "智能导入 BIOS…"), systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button {
+                    viewModel.biosAuditRevision += 1
+                    viewModel.statusMessage = RetroMacL10n.tr("status.biosRescanned", "已重新检测 BIOS 与核心状态")
+                } label: {
+                    Label(RetroMacL10n.tr("bios.rescan", "重新检测"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(.bar)
+
+            Divider()
+
+            ZStack {
+                List {
+                    Section {
+                        ForEach(biosResults) { result in
+                            biosRow(result)
+                        }
+                    } header: {
+                        Text(RetroMacL10n.tr("bios.sectionBIOS", "BIOS / 固件体检（支持直接拖入 BIOS 文件自动归位）"))
+                    } footer: {
+                        Text(RetroMacL10n.tr("bios.legalNote", "RetroMac 不内置也不提供任何版权 BIOS 文件下载，仅检测本地目录并复制你自行提供的文件。"))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Section {
+                        if coreResults.isEmpty {
+                            Text(RetroMacL10n.tr("bios.core.empty", "当前机种配置中未发现 RetroArch 核心引用。"))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(coreResults) { core in
+                                coreRow(core)
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text(RetroMacL10n.tr("bios.sectionCores", "RetroArch 核心状态"))
+                            Spacer()
+                            Button(RetroMacL10n.tr("bios.openCoresFolder", "打开核心目录")) {
+                                viewModel.openRetroArchCoresFolder()
+                            }
+                            .controlSize(.mini)
+                            Button(RetroMacL10n.tr("bios.openRetroArch", "启动 RetroArch")) {
+                                viewModel.launchRetroArchApp()
+                            }
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+
+                if isBIOSDropTargeted {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay {
+                            VStack(spacing: 6) {
+                                Image(systemName: "arrow.down.doc.fill")
+                                    .font(.largeTitle)
+                                    .foregroundStyle(Color.accentColor)
+                                Text(RetroMacL10n.tr("bios.dropHint", "松开以自动匹配并复制 BIOS 文件到对应目录"))
+                                    .font(.callout.weight(.semibold))
+                            }
+                        }
+                        .padding(12)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL], isTargeted: $isBIOSDropTargeted) { providers in
+                handleBIOSDrop(providers: providers)
+            }
+        }
+    }
+
+    private func biosRow(_ result: BIOSCheckResult) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: result.isPresent ? "checkmark.circle.fill" : (result.requirement.isRequired ? "exclamationmark.triangle.fill" : "circle.dashed"))
+                .font(.title3)
+                .foregroundStyle(result.isPresent ? .green : (result.requirement.isRequired ? .orange : .secondary))
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("\(result.requirement.emulatorName) · \(result.requirement.localizedTitle)")
+                        .font(.callout.weight(.semibold))
+                    Text(
+                        result.requirement.isRequired
+                            ? RetroMacL10n.tr("bios.badge.required", "必需")
+                            : RetroMacL10n.tr("bios.badge.optional", "可选")
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(result.requirement.isRequired ? .orange : .secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background((result.requirement.isRequired ? Color.orange : Color.gray).opacity(0.14), in: Capsule())
+                }
+
+                if let matched = result.matchedFileURL {
+                    Text(RetroMacL10n.fmt("bios.status.present", "已就绪：%@", matched.lastPathComponent))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.green)
+                } else {
+                    Text(RetroMacL10n.fmt("bios.status.missing", "期望文件：%@", result.requirement.acceptedFilenames.joined(separator: " / ")))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Text(result.targetDirectoryURL.path)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer()
+
+            Button(RetroMacL10n.tr("bios.importForTarget", "导入…")) {
+                let title = RetroMacL10n.fmt("bios.pickTargetTitle", "选择要复制到 %@ 的 BIOS 文件", result.requirement.emulatorName)
+                let urls = pickBIOSFiles(title: title)
+                viewModel.importBIOSFiles(urls, into: result.requirement)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                viewModel.openBIOSLocation(result)
+            } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(RetroMacL10n.tr("bios.openFolder", "打开 BIOS 目录"))
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func coreRow(_ core: RetroArchCoreCheckResult) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: core.isInstalled ? "checkmark.circle.fill" : "exclamationmark.circle")
+                .font(.title3)
+                .foregroundStyle(core.isInstalled ? .green : .orange)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(core.displayName)
+                        .font(.callout.weight(.medium))
+                    Text(core.coreFilename)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Text(core.systemNames.joined(separator: " · "))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Spacer()
+
+            Text(
+                core.isInstalled
+                    ? RetroMacL10n.tr("bios.core.installed", "已安装")
+                    : RetroMacL10n.tr("bios.core.missing", "未安装")
+            )
+            .font(.caption)
+            .foregroundStyle(core.isInstalled ? .green : .orange)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func pickBIOSFiles(title: String) -> [URL] {
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    private func handleBIOSDrop(providers: [NSItemProvider]) -> Bool {
+        let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !fileProviders.isEmpty else { return false }
+
+        let lock = NSLock()
+        var collectedURLs: [URL] = []
+        let group = DispatchGroup()
+
+        for provider in fileProviders {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                let resolvedURL: URL?
+                if let data = item as? Data {
+                    resolvedURL = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let url = item as? URL {
+                    resolvedURL = url
+                } else {
+                    resolvedURL = nil
+                }
+                if let resolvedURL {
+                    lock.lock()
+                    collectedURLs.append(resolvedURL)
+                    lock.unlock()
+                }
+            }
+        }
+
+        group.notify(queue: .main) {
+            lock.lock()
+            let urlsToImport = collectedURLs
+            lock.unlock()
+            Task { @MainActor in
+                viewModel.importBIOSFiles(urlsToImport, into: nil)
+            }
+        }
+        return true
     }
 }

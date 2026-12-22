@@ -34,13 +34,13 @@ enum GameSortOrder: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .name:
-            return "名称"
+            return RetroMacL10n.tr("sort.name", "名称")
         case .lastPlayed:
-            return "最近游玩"
+            return RetroMacL10n.tr("sort.lastPlayed", "最近游玩")
         case .playCount:
-            return "游玩次数"
+            return RetroMacL10n.tr("sort.playCount", "游玩次数")
         case .rating:
-            return "评分"
+            return RetroMacL10n.tr("sort.rating", "评分")
         }
     }
 }
@@ -57,6 +57,16 @@ final class LibraryViewModel {
         static let sortOrder = "retromac.ui.sortOrder"
         static let autoCheckUpdates = "retromac.updates.autoCheck"
         static let saveCloudRoot = "retromac.saves.cloudRootOverride"
+        static let appLanguage = "retromac.ui.language"
+    }
+
+    var localizationRevision: Int = 0
+    var appLanguage: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(appLanguage.rawValue, forKey: DefaultsKey.appLanguage)
+            RetroMacL10n.shared.language = appLanguage
+            localizationRevision += 1
+        }
     }
 
     // Configuration overrides (empty string = auto-detect from ES-DE)
@@ -184,6 +194,10 @@ final class LibraryViewModel {
 
         let savedSort = defaults.string(forKey: DefaultsKey.sortOrder).flatMap(GameSortOrder.init(rawValue:))
         self.sortOrder = savedSort ?? .name
+
+        let savedLang = defaults.string(forKey: DefaultsKey.appLanguage).flatMap(AppLanguage.init(rawValue:)) ?? .system
+        self.appLanguage = savedLang
+        RetroMacL10n.shared.language = savedLang
 
         self.paths = Self.computePaths(
             dataOverride: dataOverride,
@@ -350,11 +364,11 @@ final class LibraryViewModel {
     var currentTitle: String {
         switch selectedFilter {
         case .allGames:
-            return "全部游戏"
+            return RetroMacL10n.tr("sidebar.allGames", "全部游戏")
         case .favorites:
-            return "我的收藏"
+            return RetroMacL10n.tr("sidebar.favorites", "我的收藏")
         case .recentlyPlayed:
-            return "最近游玩"
+            return RetroMacL10n.tr("sidebar.recentlyPlayed", "最近游玩")
         case .system(let name):
             return system(named: name)?.fullName ?? name.uppercased()
         }
@@ -393,9 +407,9 @@ final class LibraryViewModel {
         }
 
         if games.isEmpty {
-            statusMessage = "未在 \(paths.romsDirectory.path) 检测到游戏 ROM"
+            statusMessage = RetroMacL10n.fmt("status.noROMs", "未在 %@ 检测到游戏 ROM", paths.romsDirectory.path)
         } else {
-            statusMessage = "已加载 \(games.count) 款游戏"
+            statusMessage = RetroMacL10n.fmt("status.loadedGames", "已加载 %d 款游戏", games.count)
         }
     }
 
@@ -408,7 +422,7 @@ final class LibraryViewModel {
                 ROMScanner.reloadMetadata(for: currentGames, paths: activePaths)
             }.value
             self.games = refreshed
-            self.statusMessage = "ES-DE 已退出，已重新同步 gamelist.xml"
+            self.statusMessage = RetroMacL10n.tr("status.esdeSynced", "ES-DE 已退出，已重新同步 gamelist.xml")
         }
     }
 
@@ -420,7 +434,7 @@ final class LibraryViewModel {
         selectedFilter = .allGames
         selectedGenre = nil
         selectedGameID = demo.games.first?.id
-        statusMessage = "演示模式：展示 12 款原创示例游戏"
+        statusMessage = RetroMacL10n.tr("status.demoLoaded", "演示模式：展示 12 款原创示例游戏")
     }
 
     func exitDemoLibrary() {
@@ -433,15 +447,15 @@ final class LibraryViewModel {
 
     func launchGame(_ game: GameEntry) {
         if isDemoMode {
-            alertMessage = "当前处于演示模式，未关联真实 ROM 文件。请先配置本地 ROM 目录。"
+            alertMessage = RetroMacL10n.tr("alert.demoLaunch", "当前处于演示模式，未关联真实 ROM 文件。请先配置本地 ROM 目录。")
             return
         }
         if isESDERunning {
-            alertMessage = "ES-DE 正在运行中。为避免数据覆盖，请先退出 ES-DE 后再从桌面端启动游戏。"
+            alertMessage = RetroMacL10n.tr("alert.esdeLaunchBlocked", "ES-DE 正在运行中。为避免数据覆盖，请先退出 ES-DE 后再从桌面端启动游戏。")
             return
         }
         guard let system = system(named: game.systemName) else {
-            alertMessage = "未找到机种 '\(game.systemName)' 的启动配置。"
+            alertMessage = RetroMacL10n.fmt("alert.missingSystemConfig", "未找到机种 '%@' 的启动配置。", game.systemName)
             return
         }
 
@@ -517,7 +531,7 @@ final class LibraryViewModel {
                     CoverImageCache.shared.remove(for: destination)
                     savedCoverURL = destination
                 } catch {
-                    alertMessage = "保存封面图片失败：\(error.localizedDescription)"
+                    alertMessage = RetroMacL10n.fmt("alert.saveCoverFailed", "保存封面图片失败：%@", error.localizedDescription)
                     return
                 }
             }
@@ -564,14 +578,14 @@ final class LibraryViewModel {
                 entry.media.coverURL = savedCoverURL
             }
         }
-        statusMessage = "已保存「\(update.name ?? game.name)」的修改"
+        statusMessage = RetroMacL10n.fmt("status.savedEdits", "已保存「%@」的修改", update.name ?? game.name)
     }
 
     // MARK: - V2: Drag-and-Drop ROM Import
 
     func presentImportPicker() {
         let panel = NSOpenPanel()
-        panel.title = "选择要导入的 ROM 文件或文件夹"
+        panel.title = RetroMacL10n.tr("import.pickerTitle", "选择要导入的 ROM 文件或文件夹")
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
@@ -582,7 +596,7 @@ final class LibraryViewModel {
     func prepareImport(from urls: [URL]) {
         guard !urls.isEmpty else { return }
         if isDemoMode {
-            alertMessage = "演示模式下不支持导入真实 ROM，请先点击侧边栏底部「退出演示」。"
+            alertMessage = RetroMacL10n.tr("alert.demoImportBlocked", "演示模式下不支持导入真实 ROM，请先点击侧边栏底部「退出演示」。")
             return
         }
         if systems.isEmpty {
@@ -594,7 +608,7 @@ final class LibraryViewModel {
                 ROMImportClassifier.prepareItems(from: urls, systems: activeSystems)
             }.value
             if items.isEmpty {
-                self.alertMessage = "未在所选内容中找到可导入的文件。"
+                self.alertMessage = RetroMacL10n.tr("alert.importEmpty", "未在所选内容中找到可导入的文件。")
                 return
             }
             self.pendingImportItems = items
@@ -625,10 +639,17 @@ final class LibraryViewModel {
         await loadLibrary()
 
         if result.failedItems.isEmpty {
-            statusMessage = "导入完成：新增 \(result.importedCount) 款，跳过 \(result.skippedCount) 款"
+            statusMessage = RetroMacL10n.fmt("status.importDone", "导入完成：新增 %d 款，跳过 %d 款", result.importedCount, result.skippedCount)
         } else {
             let firstErrors = result.failedItems.prefix(3).map { "\($0.fileName)：\($0.reason)" }.joined(separator: "\n")
-            alertMessage = "导入完成 \(result.importedCount) 款，跳过 \(result.skippedCount) 款，失败 \(result.failedItems.count) 款：\n\(firstErrors)"
+            alertMessage = RetroMacL10n.fmt(
+                "alert.importPartialFail",
+                "导入完成 %d 款，跳过 %d 款，失败 %d 款：\n%@",
+                result.importedCount,
+                result.skippedCount,
+                result.failedItems.count,
+                firstErrors
+            )
         }
     }
 
@@ -638,9 +659,9 @@ final class LibraryViewModel {
         scraperConfig = newConfig
         do {
             try newConfig.save()
-            statusMessage = "已保存刮削器设置"
+            statusMessage = RetroMacL10n.tr("status.scraperSaved", "已保存刮削器设置")
         } catch {
-            alertMessage = "保存刮削器设置失败：\(error.localizedDescription)"
+            alertMessage = RetroMacL10n.fmt("alert.scraperSaveFailed", "保存刮削器设置失败：%@", error.localizedDescription)
         }
     }
 
@@ -651,7 +672,7 @@ final class LibraryViewModel {
     func scrapeMissingCoversInCurrentView() {
         let targets = filteredGames.filter { $0.media.coverURL == nil }
         if targets.isEmpty {
-            statusMessage = "当前视图中的游戏均已有封面"
+            statusMessage = RetroMacL10n.tr("status.allHaveCovers", "当前视图中的游戏均已有封面")
             return
         }
         scrapeGames(targets)
@@ -660,7 +681,7 @@ final class LibraryViewModel {
     func scrapeGames(_ targets: [GameEntry]) {
         guard !targets.isEmpty else { return }
         if isDemoMode {
-            alertMessage = "演示模式不支持联网刮削，请先切换回本地媒体库。"
+            alertMessage = RetroMacL10n.tr("alert.demoScrapeBlocked", "演示模式不支持联网刮削，请先切换回本地媒体库。")
             return
         }
         if isESDERunning {
@@ -668,7 +689,7 @@ final class LibraryViewModel {
             return
         }
         if !scraperConfig.hasActiveCredentials {
-            alertMessage = "请先在「设置 → 刮削器」中填写 \(scraperConfig.provider.title) 的 API 凭据。"
+            alertMessage = RetroMacL10n.fmt("alert.scraperMissingCreds", "请先在「设置 → 刮削器」中填写 %@ 的 API 凭据。", scraperConfig.provider.title)
             return
         }
         if isScraping {
@@ -695,7 +716,7 @@ final class LibraryViewModel {
 
             for (index, target) in targets.enumerated() {
                 if Task.isCancelled {
-                    self.scrapeLog.append("⏹ 已取消刮削")
+                    self.scrapeLog.append(RetroMacL10n.tr("scrape.cancelledLog", "⏹ 已取消刮削"))
                     break
                 }
 
@@ -728,7 +749,7 @@ final class LibraryViewModel {
             self.isScraping = false
             self.scrapeCurrentGameName = ""
             self.scrapeCurrentGameID = nil
-            self.statusMessage = "刮削完成：成功 \(successCount) 款，未匹配/失败 \(failCount) 款"
+            self.statusMessage = RetroMacL10n.fmt("status.scrapeDone", "刮削完成：成功 %d 款，未匹配/失败 %d 款", successCount, failCount)
         }
     }
 
@@ -764,9 +785,9 @@ final class LibraryViewModel {
 
         let updatableCount = results.filter { $0.updateState == .updateAvailable }.count
         if updatableCount > 0 {
-            statusMessage = "检测到 \(updatableCount) 款模拟器有新版本可用"
+            statusMessage = RetroMacL10n.fmt("status.emuUpdatesAvailable", "检测到 %d 款模拟器有新版本可用", updatableCount)
         } else {
-            statusMessage = "已完成模拟器版本检查"
+            statusMessage = RetroMacL10n.tr("status.emuCheckDone", "已完成模拟器版本检查")
         }
     }
 
@@ -778,7 +799,7 @@ final class LibraryViewModel {
         guard installingEmulatorID == nil else { return }
 
         installingEmulatorID = status.id
-        statusMessage = "正在下载并安装 \(status.descriptor.displayName)…"
+        statusMessage = RetroMacL10n.fmt("status.emuInstalling", "正在下载并安装 %@…", status.descriptor.displayName)
 
         do {
             let result = try await Task.detached(priority: .userInitiated) {
@@ -794,7 +815,7 @@ final class LibraryViewModel {
                 emulatorStatuses[idx].checkError = nil
             }
             let versionNote = result.installedVersion.map { " (\($0))" } ?? ""
-            statusMessage = "已安装 \(status.descriptor.displayName)\(versionNote)"
+            statusMessage = RetroMacL10n.fmt("status.emuInstalled", "已安装 %@%@", status.descriptor.displayName, versionNote)
         } catch {
             installingEmulatorID = nil
             alertMessage = error.localizedDescription
@@ -820,9 +841,9 @@ final class LibraryViewModel {
         let outcome = EmulatorConfigSyncService().apply(profile: profile, emulatorIDs: emulatorIDs)
         configSyncRevision += 1
         if outcome.failures.isEmpty {
-            statusMessage = "已同步 \(outcome.updatedFiles.count) 个配置文件（新增备份 \(outcome.backedUpFiles.count) 个）"
+            statusMessage = RetroMacL10n.fmt("status.configSynced", "已同步 %d 个配置文件（新增备份 %d 个）", outcome.updatedFiles.count, outcome.backedUpFiles.count)
         } else {
-            alertMessage = "部分配置写入失败：\n" + outcome.failures.joined(separator: "\n")
+            alertMessage = RetroMacL10n.fmt("alert.configSyncPartialFail", "部分配置写入失败：\n%@", outcome.failures.joined(separator: "\n"))
         }
     }
 
@@ -830,9 +851,9 @@ final class LibraryViewModel {
         let count = EmulatorConfigSyncService().restoreBackups(for: emulatorIDs)
         configSyncRevision += 1
         if count > 0 {
-            statusMessage = "已恢复 \(count) 个原始模拟器配置文件备份"
+            statusMessage = RetroMacL10n.fmt("status.configRestored", "已恢复 %d 个原始模拟器配置文件备份", count)
         } else {
-            statusMessage = "没有找到可恢复的 .retromac.bak 备份文件"
+            statusMessage = RetroMacL10n.tr("status.configNoBackup", "没有找到可恢复的 .retromac.bak 备份文件")
         }
     }
 
@@ -850,7 +871,7 @@ final class LibraryViewModel {
 
     func revealInFinder(_ game: GameEntry) {
         guard !isDemoMode else {
-            alertMessage = "演示模式下的示例游戏没有真实本地文件。"
+            alertMessage = RetroMacL10n.tr("alert.demoNoFile", "演示模式下的示例游戏没有真实本地文件。")
             return
         }
         NSWorkspace.shared.activateFileViewerSelecting([game.romURL])
@@ -939,17 +960,17 @@ final class LibraryViewModel {
             switch result {
             case .updateAvailable(_, let release):
                 availableAppUpdate = release
-                statusMessage = "发现新版本 \(release.tagName)"
+                statusMessage = RetroMacL10n.fmt("status.appUpdateFound", "发现新版本 %@", release.tagName)
             case .upToDate:
                 availableAppUpdate = nil
                 if userInitiated {
-                    alertMessage = "当前 RetroMac \(version) 已是最新版本。"
+                    alertMessage = RetroMacL10n.fmt("alert.appUpToDate", "当前 RetroMac %@ 已是最新版本。", version)
                 }
             }
         } catch {
             isCheckingAppUpdate = false
             if userInitiated {
-                alertMessage = "检查更新失败：\(error.localizedDescription)"
+                alertMessage = RetroMacL10n.fmt("alert.appUpdateFailed", "检查更新失败：%@", error.localizedDescription)
             }
         }
     }
@@ -976,7 +997,7 @@ final class LibraryViewModel {
         do {
             try SaveSyncService().enableCloudSymlink(for: status.location, cloudRoot: effectiveSaveCloudRoot)
             refreshSaveStatuses()
-            statusMessage = "已为 \(status.location.emulatorName)（\(status.location.categoryTitle)）开启云同步"
+            statusMessage = RetroMacL10n.fmt("status.cloudSyncEnabled", "已为 %@（%@）开启云同步", status.location.emulatorName, status.location.localizedCategoryTitle)
         } catch {
             alertMessage = error.localizedDescription
         }
@@ -986,7 +1007,7 @@ final class LibraryViewModel {
         do {
             try SaveSyncService().disableCloudSymlink(for: status.location)
             refreshSaveStatuses()
-            statusMessage = "已解除 \(status.location.emulatorName) 云同步并恢复本地副本"
+            statusMessage = RetroMacL10n.fmt("status.cloudSyncDisabled", "已解除 %@ 云同步并恢复本地副本", status.location.emulatorName)
         } catch {
             alertMessage = error.localizedDescription
         }
@@ -994,7 +1015,7 @@ final class LibraryViewModel {
 
     func backupAllSaves() {
         let panel = NSOpenPanel()
-        panel.title = "选择存档快照备份目标目录"
+        panel.title = RetroMacL10n.tr("saves.backupPickerTitle", "选择存档快照备份目标目录")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -1003,10 +1024,10 @@ final class LibraryViewModel {
 
         do {
             let snapshotURL = try SaveSyncService().backupSnapshot(destinationRoot: destRoot)
-            statusMessage = "已完成存档快照备份：\(snapshotURL.lastPathComponent)"
+            statusMessage = RetroMacL10n.fmt("status.saveBackupDone", "已完成存档快照备份：%@", snapshotURL.lastPathComponent)
             NSWorkspace.shared.activateFileViewerSelecting([snapshotURL])
         } catch {
-            alertMessage = "存档备份失败：\(error.localizedDescription)"
+            alertMessage = RetroMacL10n.fmt("alert.saveBackupFailed", "存档备份失败：%@", error.localizedDescription)
         }
     }
 

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import GameController
 import Observation
+import RetroMacCore
 
 enum NavigationDirection: Sendable {
     case left
@@ -81,7 +82,7 @@ final class GamepadNavigationService {
     private func refreshConnectedControllers() {
         let controllers = GCController.controllers()
         connectedControllerNames = controllers.map { controller in
-            controller.vendorName ?? "手柄"
+            controller.vendorName ?? RetroMacL10n.tr("gamepad.defaultName", "手柄")
         }
         for controller in controllers {
             configure(controller)

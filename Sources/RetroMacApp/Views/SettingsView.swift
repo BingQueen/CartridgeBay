@@ -6,23 +6,25 @@ struct SettingsView: View {
     @Bindable var viewModel: LibraryViewModel
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         TabView {
             GeneralSettingsTab(viewModel: viewModel)
                 .tabItem {
-                    Label("路径与 ES-DE", systemImage: "folder.badge.gearshape")
+                    Label(RetroMacL10n.tr("settings.tab.general", "通用与路径"), systemImage: "folder.badge.gearshape")
                 }
 
             EmulatorsSettingsTab(viewModel: viewModel)
                 .tabItem {
-                    Label("模拟器检测", systemImage: "cpu")
+                    Label(RetroMacL10n.tr("settings.tab.emulators", "模拟器检测"), systemImage: "cpu")
                 }
 
             ScraperSettingsTab(viewModel: viewModel)
                 .tabItem {
-                    Label("刮削器", systemImage: "sparkles")
+                    Label(RetroMacL10n.tr("settings.tab.scraper", "刮削器"), systemImage: "sparkles")
                 }
         }
-        .frame(width: 620, height: 480)
+        .frame(width: 620, height: 500)
     }
 }
 
@@ -30,31 +32,41 @@ private struct GeneralSettingsTab: View {
     @Bindable var viewModel: LibraryViewModel
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         Form {
-            Section("ES-DE 数据源路径（留空则自动读取）") {
+            Section(RetroMacL10n.tr("settings.sectionLanguage", "界面语言")) {
+                Picker(RetroMacL10n.tr("settings.language", "语言"), selection: $viewModel.appLanguage) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.displayName).tag(lang)
+                    }
+                }
+            }
+
+            Section(RetroMacL10n.tr("settings.sectionPaths", "ES-DE 数据源路径（留空则自动读取）")) {
                 pathRow(
-                    title: "ES-DE 数据目录",
+                    title: RetroMacL10n.tr("settings.pathESDEData", "ES-DE 数据目录"),
                     placeholder: "~/ES-DE",
                     effectivePath: viewModel.paths.esdeDataDirectory.path,
                     text: $viewModel.esdeDataPathOverride,
                     chooseDirectories: true
                 )
                 pathRow(
-                    title: "ROM 目录",
-                    placeholder: "自动从 es_settings.xml 读取",
+                    title: RetroMacL10n.tr("settings.pathROMs", "ROM 目录"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动从 es_settings.xml 读取"),
                     effectivePath: viewModel.paths.romsDirectory.path,
                     text: $viewModel.romsPathOverride,
                     chooseDirectories: true
                 )
                 pathRow(
-                    title: "媒体封面目录",
-                    placeholder: "自动从 es_settings.xml 读取",
+                    title: RetroMacL10n.tr("settings.pathMedia", "媒体封面目录"),
+                    placeholder: RetroMacL10n.tr("settings.autoFromSettings", "自动从 es_settings.xml 读取"),
                     effectivePath: viewModel.paths.mediaDirectory.path,
                     text: $viewModel.mediaPathOverride,
                     chooseDirectories: true
                 )
                 pathRow(
-                    title: "ES-DE 应用",
+                    title: RetroMacL10n.tr("settings.pathESDEApp", "ES-DE 应用"),
                     placeholder: "/Applications/ES-DE.app",
                     effectivePath: viewModel.paths.esdeAppURL.path,
                     text: $viewModel.esdeAppPathOverride,
@@ -63,14 +75,18 @@ private struct GeneralSettingsTab: View {
                 )
             }
 
-            Section("应用更新") {
-                Toggle("启动时自动检查 RetroMac 更新", isOn: $viewModel.autoCheckAppUpdates)
+            Section(RetroMacL10n.tr("settings.sectionUpdates", "应用更新")) {
+                Toggle(RetroMacL10n.tr("settings.autoCheckUpdates", "启动时自动检查 RetroMac 更新"), isOn: $viewModel.autoCheckAppUpdates)
                 HStack {
-                    Text("当前版本：\(viewModel.currentAppVersion)")
+                    Text(RetroMacL10n.fmt("settings.currentVersion", "当前版本：%@", viewModel.currentAppVersion))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button(viewModel.isCheckingAppUpdate ? "检查中…" : "立即检查更新") {
+                    Button(
+                        viewModel.isCheckingAppUpdate
+                            ? RetroMacL10n.tr("emulator.checking", "正在检查…")
+                            : RetroMacL10n.tr("settings.checkNow", "立即检查更新")
+                    ) {
                         Task {
                             await viewModel.checkForAppUpdates(userInitiated: true)
                         }
@@ -81,11 +97,11 @@ private struct GeneralSettingsTab: View {
 
             Section {
                 HStack {
-                    Button("恢复自动检测") {
+                    Button(RetroMacL10n.tr("settings.resetAuto", "恢复自动检测")) {
                         viewModel.resetPathOverrides()
                     }
                     Spacer()
-                    Button("立即重新扫描") {
+                    Button(RetroMacL10n.tr("settings.rescanNow", "立即重新扫描")) {
                         Task {
                             await viewModel.loadLibrary()
                         }
@@ -109,7 +125,7 @@ private struct GeneralSettingsTab: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 TextField(title, text: text, prompt: Text(placeholder))
-                Button("选择…") {
+                Button(RetroMacL10n.tr("common.choose", "选择…")) {
                     if let chosen = pickPath(
                         chooseDirectories: chooseDirectories,
                         allowAppsOnly: allowAppsOnly
@@ -118,7 +134,7 @@ private struct GeneralSettingsTab: View {
                     }
                 }
             }
-            Text("当前生效：\(effectivePath)")
+            Text(RetroMacL10n.fmt("settings.effectivePath", "当前生效：%@", effectivePath))
                 .font(.caption2.monospaced())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -145,13 +161,15 @@ private struct EmulatorsSettingsTab: View {
     private let builder = LaunchCommandBuilder()
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         VStack(spacing: 0) {
             HStack {
-                Text("管理已安装模拟器、检查更新或一键同步画质/手柄预设")
+                Text(RetroMacL10n.tr("settings.emulatorsHeader", "管理已安装模拟器、检查更新或一键同步画质/手柄预设"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("打开模拟器与配置中心…") {
+                Button(RetroMacL10n.tr("settings.openEmulatorCenter", "打开模拟器与配置中心…")) {
                     viewModel.openEmulatorManager()
                 }
                 .buttonStyle(.borderedProminent)
@@ -165,7 +183,7 @@ private struct EmulatorsSettingsTab: View {
 
             List {
                 if viewModel.systems.isEmpty {
-                    Text("尚未加载机种配置，请先返回主界面刷新媒体库。")
+                    Text(RetroMacL10n.tr("settings.noSystemsLoaded", "尚未加载机种配置，请先返回主界面刷新媒体库。"))
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(viewModel.systems) { system in
@@ -188,7 +206,11 @@ private struct EmulatorsSettingsTab: View {
                                             .truncationMode(.middle)
                                     }
                                     Spacer()
-                                    Text(available ? "已检测到" : "未安装")
+                                    Text(
+                                        available
+                                            ? RetroMacL10n.tr("settings.detected", "已检测到")
+                                            : RetroMacL10n.tr("settings.notInstalled", "未安装")
+                                    )
                                         .font(.caption)
                                         .foregroundStyle(available ? .green : .secondary)
                                 }
@@ -211,37 +233,39 @@ private struct ScraperSettingsTab: View {
     }
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         Form {
-            Section("通用设置") {
-                Picker("元数据来源", selection: $draft.provider) {
+            Section(RetroMacL10n.tr("settings.scraper.sectionGeneral", "通用设置")) {
+                Picker(RetroMacL10n.tr("settings.scraper.provider", "元数据来源"), selection: $draft.provider) {
                     ForEach(ScraperProviderKind.allCases) { kind in
                         Text(kind.title).tag(kind)
                     }
                 }
-                Picker("语言偏好", selection: $draft.languagePreference) {
+                Picker(RetroMacL10n.tr("settings.scraper.langPref", "语言偏好"), selection: $draft.languagePreference) {
                     ForEach(ScraperLanguagePreference.allCases) { pref in
                         Text(pref.title).tag(pref)
                     }
                 }
-                Toggle("覆盖已有封面与截图", isOn: $draft.overwriteExistingMedia)
-                Toggle("覆盖已有游戏名与简介", isOn: $draft.overwriteExistingMetadata)
+                Toggle(RetroMacL10n.tr("settings.scraper.overwriteMedia", "覆盖已有封面与截图"), isOn: $draft.overwriteExistingMedia)
+                Toggle(RetroMacL10n.tr("settings.scraper.overwriteMeta", "覆盖已有游戏名与简介"), isOn: $draft.overwriteExistingMetadata)
             }
 
             if draft.provider == .igdb {
-                Section("IGDB (Twitch) API 凭据") {
+                Section(RetroMacL10n.tr("settings.scraper.igdbSection", "IGDB (Twitch) API 凭据")) {
                     TextField("Client ID", text: $draft.igdbClientID)
                     SecureField("Client Secret", text: $draft.igdbClientSecret)
-                    Text("在 dev.twitch.tv 注册免费应用即可获得 Client ID 与 Secret。刮削结果按 ES-DE 规范保存。")
+                    Text(RetroMacL10n.tr("settings.scraper.igdbHelp", "在 dev.twitch.tv 注册免费应用即可获得 Client ID 与 Secret。刮削结果按 ES-DE 规范保存。"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Section("ScreenScraper API 凭据") {
+                Section(RetroMacL10n.tr("settings.scraper.ssSection", "ScreenScraper API 凭据")) {
                     TextField("Dev ID", text: $draft.screenScraperDevID)
                     SecureField("Dev Password", text: $draft.screenScraperDevPassword)
-                    TextField("用户名（可选，提升配额）", text: $draft.screenScraperUsername)
-                    SecureField("密码（可选）", text: $draft.screenScraperPassword)
-                    Text("支持按文件 CRC/MD5/SHA1 精确匹配，并可优先抓取中文名称与简介。")
+                    TextField(RetroMacL10n.tr("settings.scraper.ssUser", "用户名（可选，提升配额）"), text: $draft.screenScraperUsername)
+                    SecureField(RetroMacL10n.tr("settings.scraper.ssPass", "密码（可选）"), text: $draft.screenScraperPassword)
+                    Text(RetroMacL10n.tr("settings.scraper.ssHelp", "支持按文件 CRC32 精确匹配，并可优先抓取中文名称与简介。"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -249,11 +273,15 @@ private struct ScraperSettingsTab: View {
 
             Section {
                 HStack {
-                    Text(draft.hasActiveCredentials ? "凭据已填写" : "尚未填写当前来源的 API 凭据")
+                    Text(
+                        draft.hasActiveCredentials
+                            ? RetroMacL10n.tr("settings.scraper.credsReady", "凭据已填写")
+                            : RetroMacL10n.tr("settings.scraper.credsMissing", "尚未填写当前来源的 API 凭据")
+                    )
                         .font(.caption)
                         .foregroundStyle(draft.hasActiveCredentials ? .green : .secondary)
                     Spacer()
-                    Button("保存设置") {
+                    Button(RetroMacL10n.tr("settings.scraper.save", "保存设置")) {
                         viewModel.saveScraperConfig(draft)
                     }
                     .buttonStyle(.borderedProminent)

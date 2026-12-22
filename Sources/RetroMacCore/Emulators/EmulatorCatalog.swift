@@ -17,6 +17,9 @@ public struct ManagedEmulatorDescriptor: Sendable, Equatable, Identifiable {
     public let id: String
     public let displayName: String
     public let subtitle: String
+    public var localizedSubtitle: String {
+        RetroMacL10n.tr("emulator.subtitle.\(id)", subtitle)
+    }
     public let appBundleNames: [String]
     public let releaseSource: EmulatorReleaseSource
     public let homepageURL: URL

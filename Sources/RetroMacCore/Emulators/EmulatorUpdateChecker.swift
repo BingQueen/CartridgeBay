@@ -263,14 +263,14 @@ public struct EmulatorUpdateChecker: Sendable {
 
         let (data, response) = try await transport.send(request)
         guard (200...299).contains(response.statusCode) else {
-            throw ScraperError.httpError(response.statusCode, "GitHub API 请求失败")
+            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.github.apiFailed", "GitHub API 请求失败"))
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tagName = json["tag_name"] as? String,
               let htmlString = json["html_url"] as? String,
               let htmlURL = URL(string: htmlString) else {
-            throw ScraperError.decodingError("GitHub Release JSON 格式异常")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.github.badJSON", "GitHub Release JSON 格式异常"))
         }
 
         let rawAssets = json["assets"] as? [[String: Any]] ?? []

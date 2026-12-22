@@ -6,6 +6,8 @@ struct ContentView: View {
     @Bindable var viewModel: LibraryViewModel
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         NavigationSplitView {
             SidebarView(viewModel: viewModel)
         } detail: {
@@ -21,8 +23,8 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: viewModel.isESDERunning)
             .animation(.easeInOut(duration: 0.2), value: viewModel.availableAppUpdate != nil)
             .navigationTitle(viewModel.currentTitle)
-            .navigationSubtitle("\(viewModel.filteredGames.count) 款游戏")
-            .searchable(text: $viewModel.searchText, prompt: "搜索游戏、类型或开发商")
+            .navigationSubtitle(RetroMacL10n.fmt("library.gameCount", "%d 款游戏", viewModel.filteredGames.count))
+            .searchable(text: $viewModel.searchText, prompt: RetroMacL10n.tr("library.searchPrompt", "搜索游戏、类型或开发商"))
             .toolbar {
                 toolbarContent
             }
@@ -57,7 +59,7 @@ struct ContentView: View {
                 }
             )
         ) {
-            Button("好", role: .cancel) {
+            Button(RetroMacL10n.tr("common.ok", "好"), role: .cancel) {
                 // Alert dismisses automatically via the bound alertMessage setter.
             }
         } message: {
@@ -75,15 +77,15 @@ struct ContentView: View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.down.circle.fill")
                 .foregroundStyle(Color.accentColor)
-            Text("发现 RetroMac 新版本 \(release.tagName)（当前 \(viewModel.currentAppVersion)）")
+            Text(RetroMacL10n.fmt("banner.updateAvailable", "发现 RetroMac 新版本 %@（当前 %@）", release.tagName, viewModel.currentAppVersion))
                 .font(.callout)
             Spacer()
-            Button("前往下载") {
+            Button(RetroMacL10n.tr("banner.download", "前往下载")) {
                 NSWorkspace.shared.open(release.dmgDownloadURL ?? release.releaseURL)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            Button("忽略") {
+            Button(RetroMacL10n.tr("banner.dismiss", "忽略")) {
                 viewModel.dismissAppUpdateBanner()
             }
             .buttonStyle(.bordered)
@@ -101,7 +103,7 @@ struct ContentView: View {
         HStack(spacing: 10) {
             Image(systemName: "lock.shield.fill")
                 .foregroundStyle(.orange)
-            Text("检测到 ES-DE 正在运行，已锁定本地 gamelist.xml 写入。退出 ES-DE 后将自动同步刷新。")
+            Text(RetroMacL10n.tr("banner.esdeLock", "检测到 ES-DE 正在运行，已锁定本地 gamelist.xml 写入。退出 ES-DE 后将自动同步刷新。"))
                 .font(.callout)
             Spacer()
         }
@@ -119,31 +121,31 @@ struct ContentView: View {
             Button {
                 viewModel.presentImportPicker()
             } label: {
-                Label("导入", systemImage: "plus.square.on.square")
+                Label(RetroMacL10n.tr("toolbar.import", "导入"), systemImage: "plus.square.on.square")
             }
-            .help("导入 ROM 文件或文件夹 (⌘I)")
+            .help(RetroMacL10n.tr("toolbar.importHelp", "导入 ROM 文件或文件夹 (⌘I)"))
 
             Button {
                 viewModel.scrapeMissingCoversInCurrentView()
             } label: {
-                Label("刮削", systemImage: "sparkles")
+                Label(RetroMacL10n.tr("toolbar.scrape", "刮削"), systemImage: "sparkles")
             }
             .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
-            .help("为当前视图缺失封面的游戏联网刮削 (⌘⇧S)")
+            .help(RetroMacL10n.tr("toolbar.scrapeHelp", "为当前视图缺失封面的游戏联网刮削 (⌘⇧S)"))
 
             Button {
                 viewModel.openEmulatorManager()
             } label: {
-                Label("模拟器", systemImage: "cpu")
+                Label(RetroMacL10n.tr("toolbar.emulators", "模拟器"), systemImage: "cpu")
             }
-            .help("打开模拟器安装、更新与画质配置中心 (⌘⇧E)")
+            .help(RetroMacL10n.tr("toolbar.emulatorsHelp", "打开模拟器安装、更新与画质配置中心 (⌘⇧E)"))
 
             Button {
                 viewModel.openSaveManager()
             } label: {
-                Label("存档", systemImage: "externaldrive.badge.icloud")
+                Label(RetroMacL10n.tr("toolbar.saves", "存档"), systemImage: "externaldrive.badge.icloud")
             }
-            .help("集中管理存档快照与 iCloud 同步 (⌘⇧V)")
+            .help(RetroMacL10n.tr("toolbar.savesHelp", "集中管理存档快照与 iCloud 同步 (⌘⇧V)"))
 
             if !viewModel.availableGenres.isEmpty {
                 Menu {
@@ -151,7 +153,7 @@ struct ContentView: View {
                         viewModel.selectedGenre = nil
                     } label: {
                         HStack {
-                            Text("全部分类")
+                            Text(RetroMacL10n.tr("toolbar.allGenres", "全部分类"))
                             if viewModel.selectedGenre == nil {
                                 Image(systemName: "checkmark")
                             }
@@ -172,23 +174,23 @@ struct ContentView: View {
                     }
                 } label: {
                     Label(
-                        viewModel.selectedGenre ?? "分类",
+                        viewModel.selectedGenre ?? RetroMacL10n.tr("toolbar.genre", "分类"),
                         systemImage: viewModel.selectedGenre == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
                     )
                 }
-                .help("按类型/分类筛选")
+                .help(RetroMacL10n.tr("toolbar.genreHelp", "按类型/分类筛选"))
             }
 
             Menu {
-                Picker("排序方式", selection: $viewModel.sortOrder) {
+                Picker(RetroMacL10n.tr("toolbar.sortOrder", "排序方式"), selection: $viewModel.sortOrder) {
                     ForEach(GameSortOrder.allCases) { order in
                         Text(order.title).tag(order)
                     }
                 }
             } label: {
-                Label("排序", systemImage: "arrow.up.arrow.down")
+                Label(RetroMacL10n.tr("toolbar.sort", "排序"), systemImage: "arrow.up.arrow.down")
             }
-            .help("调整排序方式")
+            .help(RetroMacL10n.tr("toolbar.sortHelp", "调整排序方式"))
 
             HStack(spacing: 6) {
                 Image(systemName: "square.grid.3x3")
@@ -200,33 +202,33 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .help("调整封面大小")
+            .help(RetroMacL10n.tr("toolbar.coverSizeHelp", "调整封面大小"))
 
             Button {
                 Task {
                     await viewModel.loadLibrary()
                 }
             } label: {
-                Label("刷新", systemImage: "arrow.clockwise")
+                Label(RetroMacL10n.tr("toolbar.refresh", "刷新"), systemImage: "arrow.clockwise")
             }
-            .help("重新扫描 ROM 与 gamelist.xml")
+            .help(RetroMacL10n.tr("toolbar.refreshHelp", "重新扫描 ROM 与 gamelist.xml"))
 
             Button {
                 viewModel.isInspectorPresented.toggle()
             } label: {
-                Label("详情", systemImage: "sidebar.right")
+                Label(RetroMacL10n.tr("toolbar.inspector", "详情"), systemImage: "sidebar.right")
             }
-            .help("显示或隐藏游戏详情栏")
+            .help(RetroMacL10n.tr("toolbar.inspectorHelp", "显示或隐藏游戏详情栏"))
         }
 
         ToolbarItem(placement: .primaryAction) {
             Button {
                 viewModel.launchBigPicture()
             } label: {
-                Label("大屏模式", systemImage: "tv")
+                Label(RetroMacL10n.tr("toolbar.bigPicture", "大屏模式"), systemImage: "tv")
             }
             .buttonStyle(.borderedProminent)
-            .help("隐藏桌面端并启动 ES-DE.app")
+            .help(RetroMacL10n.tr("toolbar.bigPictureHelp", "隐藏桌面端并启动 ES-DE.app"))
         }
     }
 }

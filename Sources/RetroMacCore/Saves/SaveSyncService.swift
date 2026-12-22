@@ -4,6 +4,9 @@ public struct EmulatorSaveLocation: Sendable, Equatable, Identifiable {
     public let id: String
     public let emulatorName: String
     public let categoryTitle: String
+    public var localizedCategoryTitle: String {
+        RetroMacL10n.tr("saves.category.\(id)", categoryTitle)
+    }
     public let relativePathFromHome: String
     public let cloudSubpath: String
 
@@ -109,9 +112,9 @@ public enum SaveSyncError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .notALink(let name):
-            return "\(name) 当前不是符号链接，无需解除。"
+            return RetroMacL10n.fmt("error.saves.notALink", "%@ 当前不是符号链接，无需解除。", name)
         case .operationFailed(let reason):
-            return "存档同步操作失败：\(reason)"
+            return RetroMacL10n.fmt("error.saves.opFailed", "存档同步操作失败：%@", reason)
         }
     }
 }
@@ -265,7 +268,9 @@ public struct SaveSyncService: Sendable {
             } catch {
                 // Roll back so user never loses their local directory
                 try? fileManager.moveItem(at: backupURL, to: localURL)
-                throw SaveSyncError.operationFailed("创建符号链接失败：\(error.localizedDescription)")
+                throw SaveSyncError.operationFailed(
+                    RetroMacL10n.fmt("error.saves.symlinkFailed", "创建符号链接失败：%@", error.localizedDescription)
+                )
             }
         } else {
             try fileManager.createSymbolicLink(at: localURL, withDestinationURL: cloudURL)
@@ -299,7 +304,9 @@ public struct SaveSyncService: Sendable {
         } catch {
             try? fileManager.createSymbolicLink(at: localURL, withDestinationURL: resolvedTarget)
             try? fileManager.removeItem(at: stagingURL)
-            throw SaveSyncError.operationFailed("恢复本地目录失败：\(error.localizedDescription)")
+            throw SaveSyncError.operationFailed(
+                RetroMacL10n.fmt("error.saves.restoreLocalFailed", "恢复本地目录失败：%@", error.localizedDescription)
+            )
         }
     }
 

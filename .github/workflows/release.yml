@@ -95,6 +95,10 @@ jobs:
           codesign --force --sign - --entitlements Config/RetroMac.entitlements "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           test -f "$APP_PATH/Contents/Resources/AppIcon.icns"
+          for lang in en zh-Hans zh-Hant ja ko; do
+            test -f "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
+            plutil -lint "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
+          done
           lipo -archs "$APP_PATH/Contents/MacOS/RetroMac"
 
       - name: Package DMG & SHA-256 checksum

@@ -11,12 +11,14 @@ struct CoverWallView: View {
     }
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         Group {
             if viewModel.isLoading && viewModel.games.isEmpty {
                 VStack(spacing: 12) {
                     ProgressView()
                         .controlSize(.large)
-                    Text("正在扫描 ES-DE 媒体库…")
+                    Text(RetroMacL10n.tr("cover.scanning", "正在扫描 ES-DE 媒体库…"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -111,7 +113,7 @@ struct CoverWallView: View {
     }
 
     private func updateColumnCount(for containerWidth: CGFloat) {
-        let usableWidth = max(1, containerWidth - 48) // horizontal padding 24 * 2
+        let usableWidth = max(1, containerWidth - 48)
         let spacing: CGFloat = 20
         let count = Int((usableWidth + spacing) / (viewModel.coverScale + spacing))
         viewModel.coverGridColumnCount = max(1, count)
@@ -124,9 +126,9 @@ struct CoverWallView: View {
                 Image(systemName: "square.and.arrow.down.on.square.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(Color.accentColor)
-                Text("松开以导入 ROM")
+                Text(RetroMacL10n.tr("cover.dropTitle", "松开以导入 ROM"))
                     .font(.title2.weight(.bold))
-                Text("支持单文件、多文件、文件夹以及 .cue/.bin、.m3u")
+                Text(RetroMacL10n.tr("cover.dropSubtitle", "支持单文件、多文件、文件夹以及 .cue/.bin、.m3u"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -187,27 +189,27 @@ struct CoverWallView: View {
             ContentUnavailableView.search(text: viewModel.searchText)
         } else if viewModel.games.isEmpty {
             ContentUnavailableView {
-                Label("尚未检测到游戏", systemImage: "gamecontroller")
+                Label(RetroMacL10n.tr("cover.emptyTitle", "尚未检测到游戏"), systemImage: "gamecontroller")
             } description: {
-                Text("请确认 ROM 目录（当前：\(viewModel.paths.romsDirectory.path)）中已按 ES-DE 规范放入游戏文件，或先进入演示模式预览封面墙。")
+                Text(RetroMacL10n.fmt("cover.emptyDesc", "请确认 ROM 目录（当前：%@）中已按 ES-DE 规范放入游戏文件，或先进入演示模式预览封面墙。", viewModel.paths.romsDirectory.path))
             } actions: {
                 HStack(spacing: 12) {
-                    Button("演示模式预览") {
+                    Button(RetroMacL10n.tr("cover.demoButton", "演示模式预览")) {
                         viewModel.loadDemoLibrary()
                     }
                     .buttonStyle(.borderedProminent)
 
                     SettingsLink {
-                        Text("打开设置")
+                        Text(RetroMacL10n.tr("cover.openSettings", "打开设置"))
                     }
                     .buttonStyle(.bordered)
                 }
             }
         } else {
             ContentUnavailableView(
-                "当前分类暂无游戏",
+                RetroMacL10n.tr("cover.categoryEmptyTitle", "当前分类暂无游戏"),
                 systemImage: "tray",
-                description: Text("尝试切换左侧分类，或双击游戏添加到收藏。")
+                description: Text(RetroMacL10n.tr("cover.categoryEmptyDesc", "尝试切换左侧分类，或双击游戏添加到收藏。"))
             )
         }
     }
@@ -259,7 +261,7 @@ private struct GameCoverTile: View {
                 }
 
                 if isRunning {
-                    Label("运行中", systemImage: "play.fill")
+                    Label(RetroMacL10n.tr("cover.runningBadge", "运行中"), systemImage: "play.fill")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
@@ -283,7 +285,7 @@ private struct GameCoverTile: View {
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                     if game.playCount > 0 {
-                        Text("· \(game.playCount) 次")
+                        Text(RetroMacL10n.fmt("cover.playCountShort", "· %d 次", game.playCount))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -307,14 +309,16 @@ private struct GameCoverTile: View {
             Button {
                 onLaunch()
             } label: {
-                Label("启动游戏", systemImage: "play.fill")
+                Label(RetroMacL10n.tr("context.launch", "启动游戏"), systemImage: "play.fill")
             }
 
             Button {
                 onToggleFavorite()
             } label: {
                 Label(
-                    game.isFavorite ? "取消收藏" : "加入收藏",
+                    game.isFavorite
+                        ? RetroMacL10n.tr("context.unfavorite", "取消收藏")
+                        : RetroMacL10n.tr("context.favorite", "加入收藏"),
                     systemImage: game.isFavorite ? "star.slash" : "star"
                 )
             }
@@ -322,13 +326,13 @@ private struct GameCoverTile: View {
             Button {
                 onEdit()
             } label: {
-                Label("编辑游戏信息…", systemImage: "pencil")
+                Label(RetroMacL10n.tr("context.edit", "编辑游戏信息…"), systemImage: "pencil")
             }
 
             Button {
                 onScrape()
             } label: {
-                Label("刮削封面与信息", systemImage: "sparkles")
+                Label(RetroMacL10n.tr("context.scrape", "刮削封面与信息"), systemImage: "sparkles")
             }
 
             Divider()
@@ -336,7 +340,7 @@ private struct GameCoverTile: View {
             Button {
                 onRevealInFinder()
             } label: {
-                Label("在 Finder 中显示 ROM", systemImage: "folder")
+                Label(RetroMacL10n.tr("context.revealROM", "在 Finder 中显示 ROM"), systemImage: "folder")
             }
         }
     }

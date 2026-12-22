@@ -26,11 +26,11 @@ public enum ScraperLanguagePreference: String, Sendable, Codable, CaseIterable, 
     public var title: String {
         switch self {
         case .chineseFirst:
-            return "中文优先"
+            return RetroMacL10n.tr("scraper.lang.zhFirst", "中文优先")
         case .englishFirst:
-            return "英文优先"
+            return RetroMacL10n.tr("scraper.lang.enFirst", "英文优先")
         case .original:
-            return "原版 / 日版优先"
+            return RetroMacL10n.tr("scraper.lang.original", "原版 / 日版优先")
         }
     }
 }
@@ -226,15 +226,15 @@ public enum ScraperError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingCredentials(let detail):
-            return "未配置刮削器凭据：\(detail)"
+            return RetroMacL10n.fmt("error.scraper.missingCreds", "未配置刮削器凭据：%@", detail)
         case .unsupportedSystem(let system):
-            return "当前刮削器暂不支持机种：\(system)"
+            return RetroMacL10n.fmt("error.scraper.unsupportedSystem", "当前刮削器暂不支持机种：%@", system)
         case .notFound(let title):
-            return "未找到匹配的游戏：\(title)"
+            return RetroMacL10n.fmt("error.scraper.notFound", "未找到匹配的游戏：%@", title)
         case .httpError(let code, let message):
-            return "刮削请求失败（HTTP \(code)）：\(message)"
+            return RetroMacL10n.fmt("error.scraper.http", "刮削请求失败（HTTP %d）：%@", code, message)
         case .decodingError(let reason):
-            return "解析刮削响应失败：\(reason)"
+            return RetroMacL10n.fmt("error.scraper.decoding", "解析刮削响应失败：%@", reason)
         case .writeLockedByESDE:
             return GamelistStoreError.writeLockedByESDE.errorDescription
         }
@@ -256,7 +256,7 @@ public struct URLSessionHTTPTransport: HTTPTransport {
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw ScraperError.httpError(-1, "无效的 HTTP 响应")
+            throw ScraperError.httpError(-1, RetroMacL10n.tr("error.http.invalidResponse", "无效的 HTTP 响应"))
         }
         return (data, httpResponse)
     }

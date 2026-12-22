@@ -207,22 +207,22 @@ public enum ROMImportClassifier {
 
         // Tier 2: Extension match across loaded systems
         guard !dotExt.isEmpty else {
-            return .unsupported(reason: "文件没有扩展名")
+            return .unsupported(reason: RetroMacL10n.tr("import.reason.noExt", "文件没有扩展名"))
         }
 
         let matched = systems.filter { $0.extensions.contains(dotExt) }
         if matched.count == 1 {
-            return .confident(systemName: matched[0].name, reason: "唯一后缀 \(dotExt)")
+            return .confident(systemName: matched[0].name, reason: RetroMacL10n.fmt("import.reason.uniqueExt", "唯一后缀 %@", dotExt))
         }
         if matched.count > 1 {
             return .ambiguous(
                 candidates: matched.map(\.name),
                 suggestedSystem: matched.first?.name,
-                reason: "多机种共用后缀 \(dotExt)"
+                reason: RetroMacL10n.fmt("import.reason.sharedExt", "多机种共用后缀 %@", dotExt)
             )
         }
 
-        return .unsupported(reason: "未匹配已配置机种的后缀 \(dotExt)")
+        return .unsupported(reason: RetroMacL10n.fmt("import.reason.unknownExt", "未匹配已配置机种的后缀 %@", dotExt))
     }
 
     // MARK: - Playlist Parsing
@@ -325,14 +325,14 @@ public enum ROMImportClassifier {
 
         if detectedSystems.count == 1, let target = detectedSystems.first {
             let extLabel = detectedExts.sorted().joined(separator: ", ")
-            return .confident(systemName: target, reason: "ZIP 内含 \(extLabel)")
+            return .confident(systemName: target, reason: RetroMacL10n.fmt("import.reason.zipInner", "ZIP 内含 %@", extLabel))
         }
 
         if entryNames.count >= 2 && detectedSystems.isEmpty && availableSystemNames.contains("arcade") {
             return .ambiguous(
                 candidates: ["arcade"] + availableSystemNames.filter { $0 != "arcade" }.sorted(),
                 suggestedSystem: "arcade",
-                reason: "ZIP 内含多个二进制文件，疑似街机 ROM"
+                reason: RetroMacL10n.tr("import.reason.zipArcade", "ZIP 内含多个二进制文件，疑似街机 ROM")
             )
         }
 
@@ -390,14 +390,14 @@ public enum ROMImportClassifier {
         if bytes.count >= 0x1C,
            bytes[0x18] == 0x5D, bytes[0x19] == 0x1C, bytes[0x1A] == 0x9E, bytes[0x1B] == 0xA3,
            availableSystemNames.contains("wii") {
-            return .confident(systemName: "wii", reason: "Wii 光盘头匹配")
+            return .confident(systemName: "wii", reason: RetroMacL10n.tr("import.reason.wiiISO", "Wii 光盘头匹配"))
         }
 
         // GameCube magic word at 0x1C
         if bytes.count >= 0x20,
            bytes[0x1C] == 0xC2, bytes[0x1D] == 0x33, bytes[0x1E] == 0x9F, bytes[0x1F] == 0x3D,
            availableSystemNames.contains("gc") {
-            return .confident(systemName: "gc", reason: "GameCube 光盘头匹配")
+            return .confident(systemName: "gc", reason: RetroMacL10n.tr("import.reason.gcISO", "GameCube 光盘头匹配"))
         }
 
         // ISO9660 primary volume descriptor slice around 0x8000
@@ -405,7 +405,7 @@ public enum ROMImportClassifier {
             let pvdSlice = bytes[0x8000..<0x8040]
             let pvdText = String(bytes: pvdSlice, encoding: .ascii) ?? ""
             if pvdText.contains("PSP GAME"), availableSystemNames.contains("psp") {
-                return .confident(systemName: "psp", reason: "PSP ISO 光盘头匹配")
+                return .confident(systemName: "psp", reason: RetroMacL10n.tr("import.reason.pspISO", "PSP ISO 光盘头匹配"))
             }
             if pvdText.contains("PLAYSTATION") {
                 let candidates = ["ps2", "psx"].filter { availableSystemNames.contains($0) }
@@ -420,12 +420,12 @@ public enum ROMImportClassifier {
                         suggested = candidates.first
                     }
                     if candidates.count == 1 {
-                        return .confident(systemName: candidates[0], reason: "PlayStation 光盘头匹配")
+                        return .confident(systemName: candidates[0], reason: RetroMacL10n.tr("import.reason.psISO", "PlayStation 光盘头匹配"))
                     }
                     return .ambiguous(
                         candidates: candidates,
                         suggestedSystem: suggested,
-                        reason: "PlayStation 光盘镜像（按体积推测）"
+                        reason: RetroMacL10n.tr("import.reason.psISOAmbiguous", "PlayStation 光盘镜像（按体积推测）")
                     )
                 }
             }
@@ -449,11 +449,11 @@ public enum ROMImportClassifier {
         // Embedded disc header starts at 0x58 in RVZ files (0x58 + 0x18 = 0x70 for Wii, 0x58 + 0x1C = 0x74 for GC).
         if bytes[0x70] == 0x5D, bytes[0x71] == 0x1C, bytes[0x72] == 0x9E, bytes[0x73] == 0xA3,
            availableSystemNames.contains("wii") {
-            return .confident(systemName: "wii", reason: "RVZ 内嵌 Wii 光盘头")
+            return .confident(systemName: "wii", reason: RetroMacL10n.tr("import.reason.rvzWii", "RVZ 内嵌 Wii 光盘头"))
         }
         if bytes[0x74] == 0xC2, bytes[0x75] == 0x33, bytes[0x76] == 0x9F, bytes[0x77] == 0x3D,
            availableSystemNames.contains("gc") {
-            return .confident(systemName: "gc", reason: "RVZ 内嵌 GameCube 光盘头")
+            return .confident(systemName: "gc", reason: RetroMacL10n.tr("import.reason.rvzGC", "RVZ 内嵌 GameCube 光盘头"))
         }
         return nil
     }
@@ -469,14 +469,14 @@ public enum ROMImportClassifier {
             let mdText = String(bytes: bytes[0x100..<0x120], encoding: .ascii) ?? ""
             if (mdText.contains("SEGA MEGA DRIVE") || mdText.contains("SEGA GENESIS")),
                availableSystemNames.contains("megadrive") {
-                return .confident(systemName: "megadrive", reason: "Mega Drive 卡带头匹配")
+                return .confident(systemName: "megadrive", reason: RetroMacL10n.tr("import.reason.mdBin", "Mega Drive 卡带头匹配"))
             }
         }
 
         if bytes.count >= 0x9340 {
             let psxText = String(bytes: bytes[0x9320..<0x9340], encoding: .ascii) ?? ""
             if psxText.contains("PLAYSTATION"), availableSystemNames.contains("psx") {
-                return .confident(systemName: "psx", reason: "PlayStation 光盘扇区头匹配")
+                return .confident(systemName: "psx", reason: RetroMacL10n.tr("import.reason.psxBin", "PlayStation 光盘扇区头匹配"))
             }
         }
 

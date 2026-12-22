@@ -19,12 +19,14 @@ struct ROMImportSheet: View {
     }
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("导入 ROM 到 ES-DE 目录")
+                    Text(RetroMacL10n.tr("import.title", "导入 ROM 到 ES-DE 目录"))
                         .font(.title3.weight(.bold))
-                    Text("系统已自动识别机种与关联文件（.cue/.bin、.m3u），请确认目标机种后导入。")
+                    Text(RetroMacL10n.tr("import.subtitle", "系统已自动识别机种与关联文件（.cue/.bin、.m3u），请确认目标机种后导入。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -47,7 +49,7 @@ struct ROMImportSheet: View {
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 if !item.companionURLs.isEmpty {
-                                    Text("+\(item.companionURLs.count) 关联文件")
+                                    Text(RetroMacL10n.fmt("import.companions", "+%d 关联文件", item.companionURLs.count))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 6)
@@ -62,13 +64,13 @@ struct ROMImportSheet: View {
 
                         Spacer()
 
-                        Picker("目标机种", selection: Binding(
+                        Picker(RetroMacL10n.tr("import.targetSystem", "目标机种"), selection: Binding(
                             get: { items[index].selectedSystemName ?? "" },
                             set: { newValue in
                                 items[index].selectedSystemName = newValue.isEmpty ? nil : newValue
                             }
                         )) {
-                            Text("跳过").tag("")
+                            Text(RetroMacL10n.tr("common.skip", "跳过")).tag("")
                             ForEach(viewModel.systems) { system in
                                 Text("\(system.fullName) (\(system.name))").tag(system.name)
                             }
@@ -83,7 +85,7 @@ struct ROMImportSheet: View {
             Divider()
 
             HStack(spacing: 16) {
-                Picker("方式", selection: $mode) {
+                Picker(RetroMacL10n.tr("import.modeLabel", "方式"), selection: $mode) {
                     ForEach(ROMImportMode.allCases) { option in
                         Text(option.title).tag(option)
                     }
@@ -91,7 +93,7 @@ struct ROMImportSheet: View {
                 .pickerStyle(.menu)
                 .frame(width: 220)
 
-                Picker("冲突", selection: $collisionPolicy) {
+                Picker(RetroMacL10n.tr("import.collisionLabel", "冲突"), selection: $collisionPolicy) {
                     ForEach(ROMCollisionPolicy.allCases) { option in
                         Text(option.title).tag(option)
                     }
@@ -101,7 +103,7 @@ struct ROMImportSheet: View {
 
                 Spacer()
 
-                Button("取消") {
+                Button(RetroMacL10n.tr("common.cancel", "取消")) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -119,7 +121,7 @@ struct ROMImportSheet: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Text("导入 (\(importableCount))")
+                        Text(RetroMacL10n.fmt("import.confirm", "导入 (%d)", importableCount))
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -135,20 +137,20 @@ struct ROMImportSheet: View {
     private func badge(for classification: ClassificationResult) -> some View {
         switch classification {
         case .confident:
-            Label("已识别", systemImage: "checkmark.circle.fill")
+            Label(RetroMacL10n.tr("import.badge.confident", "已识别"), systemImage: "checkmark.circle.fill")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.green)
-                .help("已自动识别目标机种")
+                .help(RetroMacL10n.tr("import.badge.confidentHelp", "已自动识别目标机种"))
         case .ambiguous:
-            Label("需确认", systemImage: "questionmark.circle.fill")
+            Label(RetroMacL10n.tr("import.badge.ambiguous", "需确认"), systemImage: "questionmark.circle.fill")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.orange)
-                .help("多个机种匹配，请手动确认")
+                .help(RetroMacL10n.tr("import.badge.ambiguousHelp", "多个机种匹配，请手动确认"))
         case .unsupported:
-            Label("不支持", systemImage: "exclamationmark.triangle.fill")
+            Label(RetroMacL10n.tr("import.badge.unsupported", "不支持"), systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.red)
-                .help("未匹配已配置机种，默认跳过")
+                .help(RetroMacL10n.tr("import.badge.unsupportedHelp", "未匹配已配置机种，默认跳过"))
         }
     }
 }

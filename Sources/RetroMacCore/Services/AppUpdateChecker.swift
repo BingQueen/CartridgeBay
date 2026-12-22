@@ -57,14 +57,14 @@ public struct AppUpdateChecker: Sendable {
             return .upToDate(currentVersion: currentVersion)
         }
         guard (200...299).contains(response.statusCode) else {
-            throw ScraperError.httpError(response.statusCode, "检查应用更新失败")
+            throw ScraperError.httpError(response.statusCode, RetroMacL10n.tr("error.update.checkFailed", "检查应用更新失败"))
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tagName = json["tag_name"] as? String,
               let htmlString = json["html_url"] as? String,
               let releaseURL = URL(string: htmlString) else {
-            throw ScraperError.decodingError("Release JSON 格式异常")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.update.badJSON", "Release JSON 格式异常"))
         }
 
         let assets = json["assets"] as? [[String: Any]] ?? []

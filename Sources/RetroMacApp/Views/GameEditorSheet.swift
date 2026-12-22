@@ -21,9 +21,21 @@ struct GameEditorSheet: View {
     @State private var releaseDate: Date
     @State private var selectedCoverURL: URL?
 
-    private static let genreSuggestions = [
-        "动作", "冒险", "角色扮演", "射击", "格斗", "竞速", "解谜", "策略", "模拟", "体育", "平台跳跃"
-    ]
+    private static var genreSuggestions: [String] {
+        [
+            RetroMacL10n.tr("genre.action", "动作"),
+            RetroMacL10n.tr("genre.adventure", "冒险"),
+            RetroMacL10n.tr("genre.rpg", "角色扮演"),
+            RetroMacL10n.tr("genre.shooter", "射击"),
+            RetroMacL10n.tr("genre.fighting", "格斗"),
+            RetroMacL10n.tr("genre.racing", "竞速"),
+            RetroMacL10n.tr("genre.puzzle", "解谜"),
+            RetroMacL10n.tr("genre.strategy", "策略"),
+            RetroMacL10n.tr("genre.simulation", "模拟"),
+            RetroMacL10n.tr("genre.sports", "体育"),
+            RetroMacL10n.tr("genre.platformer", "平台跳跃")
+        ]
+    }
 
     init(game: GameEntry, viewModel: LibraryViewModel) {
         self.game = game
@@ -42,6 +54,8 @@ struct GameEditorSheet: View {
     }
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 8) {
@@ -54,21 +68,21 @@ struct GameEditorSheet: View {
                     .frame(width: 112, height: 150)
                     .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
 
-                    Button("更换封面…") {
+                    Button(RetroMacL10n.tr("editor.changeCover", "更换封面…")) {
                         pickCoverImage()
                     }
                     .controlSize(.small)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("编辑游戏信息")
+                    Text(RetroMacL10n.tr("editor.title", "编辑游戏信息"))
                         .font(.title3.weight(.bold))
                     Text(game.relativePath)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("修改将无损写回 ES-DE 的 gamelist.xml，自定义封面写入 downloaded_media。")
+                    Text(RetroMacL10n.tr("editor.subtitle", "修改将无损写回 ES-DE 的 gamelist.xml，自定义封面写入 downloaded_media。"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.top, 2)
@@ -80,9 +94,9 @@ struct GameEditorSheet: View {
             Divider()
 
             Form {
-                Section("基本信息") {
-                    TextField("显示名称（支持中文）", text: $name)
-                    TextField("类型 / 分类", text: $genre)
+                Section(RetroMacL10n.tr("editor.sectionBasic", "基本信息")) {
+                    TextField(RetroMacL10n.tr("editor.displayName", "显示名称（支持中文）"), text: $name)
+                    TextField(RetroMacL10n.tr("editor.genre", "类型 / 分类"), text: $genre)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
@@ -96,12 +110,12 @@ struct GameEditorSheet: View {
                         }
                     }
 
-                    Toggle("加入收藏", isOn: $isFavorite)
+                    Toggle(RetroMacL10n.tr("context.favorite", "加入收藏"), isOn: $isFavorite)
                 }
 
-                Section("详情与评分") {
+                Section(RetroMacL10n.tr("editor.sectionDetails", "详情与评分")) {
                     HStack {
-                        Toggle("评分", isOn: $hasRating)
+                        Toggle(RetroMacL10n.tr("meta.rating", "评分"), isOn: $hasRating)
                             .frame(width: 80, alignment: .leading)
                         Slider(value: $ratingOutOfTen, in: 0...10, step: 0.5)
                             .disabled(!hasRating)
@@ -111,20 +125,20 @@ struct GameEditorSheet: View {
                     }
 
                     HStack {
-                        Toggle("发售日", isOn: $hasReleaseDate)
+                        Toggle(RetroMacL10n.tr("meta.releaseDateShort", "发售日"), isOn: $hasReleaseDate)
                             .frame(width: 80, alignment: .leading)
-                        DatePicker("发售日", selection: $releaseDate, displayedComponents: .date)
+                        DatePicker(RetroMacL10n.tr("meta.releaseDateShort", "发售日"), selection: $releaseDate, displayedComponents: .date)
                             .labelsHidden()
                             .disabled(!hasReleaseDate)
                         Spacer()
                     }
 
-                    TextField("开发商", text: $developer)
-                    TextField("发行商", text: $publisher)
-                    TextField("玩家人数（如 1-2）", text: $players)
+                    TextField(RetroMacL10n.tr("meta.developer", "开发商"), text: $developer)
+                    TextField(RetroMacL10n.tr("meta.publisher", "发行商"), text: $publisher)
+                    TextField(RetroMacL10n.tr("editor.playersPlaceholder", "玩家人数（如 1-2）"), text: $players)
                 }
 
-                Section("简介") {
+                Section(RetroMacL10n.tr("inspector.description", "简介")) {
                     TextEditor(text: $description)
                         .font(.callout)
                         .frame(minHeight: 88)
@@ -136,12 +150,12 @@ struct GameEditorSheet: View {
 
             HStack {
                 Spacer()
-                Button("取消") {
+                Button(RetroMacL10n.tr("common.cancel", "取消")) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
-                Button("保存") {
+                Button(RetroMacL10n.tr("common.save", "保存")) {
                     save()
                 }
                 .buttonStyle(.borderedProminent)
@@ -155,7 +169,7 @@ struct GameEditorSheet: View {
 
     private func pickCoverImage() {
         let panel = NSOpenPanel()
-        panel.title = "选择封面图片"
+        panel.title = RetroMacL10n.tr("editor.pickCoverTitle", "选择封面图片")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true

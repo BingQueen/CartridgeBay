@@ -88,7 +88,9 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
         let clientID = config.igdbClientID.trimmingCharacters(in: .whitespacesAndNewlines)
         let clientSecret = config.igdbClientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clientID.isEmpty, !clientSecret.isEmpty else {
-            throw ScraperError.missingCredentials("请填写 Twitch/IGDB Client ID 与 Client Secret。")
+            throw ScraperError.missingCredentials(
+                RetroMacL10n.tr("error.scraper.igdbMissingCreds", "请填写 Twitch/IGDB Client ID 与 Client Secret。")
+            )
         }
 
         let cleanedTitle = ROMTitleCleaner.cleanTitle(from: game.name)
@@ -128,7 +130,7 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
         }
 
         guard var components = URLComponents(url: tokenEndpointURL, resolvingAgainstBaseURL: false) else {
-            throw ScraperError.decodingError("无法构建 Twitch OAuth URL")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.igdbBadOAuthURL", "无法构建 Twitch OAuth URL"))
         }
         components.queryItems = [
             URLQueryItem(name: "client_id", value: clientID),
@@ -142,12 +144,15 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
         let (data, response) = try await transport.send(request)
         guard (200...299).contains(response.statusCode) else {
             let body = String(data: data, encoding: .utf8) ?? ""
-            throw ScraperError.httpError(response.statusCode, "Twitch OAuth 失败：\(String(body.prefix(120)))")
+            throw ScraperError.httpError(
+                response.statusCode,
+                RetroMacL10n.fmt("error.scraper.igdbOAuthFailed", "Twitch OAuth 失败：%@", String(body.prefix(120)))
+            )
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let token = json["access_token"] as? String else {
-            throw ScraperError.decodingError("无法读取 Twitch access_token")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.igdbNoToken", "无法读取 Twitch access_token"))
         }
         let expiresIn = (json["expires_in"] as? NSNumber)?.doubleValue ?? 3600
         await tokenCache.store(token: token, expiresIn: expiresIn, for: clientID)
@@ -185,7 +190,7 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
         }
 
         guard let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            throw ScraperError.decodingError("IGDB 响应不是 JSON 数组")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.igdbNotArray", "IGDB 响应不是 JSON 数组"))
         }
         return array
     }

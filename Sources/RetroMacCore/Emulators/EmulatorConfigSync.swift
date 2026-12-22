@@ -10,11 +10,11 @@ public enum AspectRatioPreset: String, Sendable, Codable, CaseIterable, Identifi
     public var title: String {
         switch self {
         case .auto:
-            return "自动（机种原生比例）"
+            return RetroMacL10n.tr("preset.aspect.auto", "自动（机种原生比例）")
         case .classic4x3:
-            return "4:3 经典比例"
+            return RetroMacL10n.tr("preset.aspect.4x3", "4:3 经典比例")
         case .widescreen16x9:
-            return "16:9 宽屏拉伸"
+            return RetroMacL10n.tr("preset.aspect.16x9", "16:9 宽屏拉伸")
         }
     }
 }
@@ -30,13 +30,13 @@ public enum ResolutionScalePreset: Int, Sendable, Codable, CaseIterable, Identif
     public var title: String {
         switch self {
         case .native1x:
-            return "1x 原生分辨率"
+            return RetroMacL10n.tr("preset.scale.1x", "1x 原生分辨率")
         case .hd2x:
-            return "2x（约 720p）"
+            return RetroMacL10n.tr("preset.scale.2x", "2x（约 720p）")
         case .fhd3x:
-            return "3x（约 1080p）"
+            return RetroMacL10n.tr("preset.scale.3x", "3x（约 1080p）")
         case .uhd4x:
-            return "4x（约 4K）"
+            return RetroMacL10n.tr("preset.scale.4x", "4x（约 4K）")
         }
     }
 }

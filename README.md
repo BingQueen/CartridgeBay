@@ -53,6 +53,8 @@ flowchart LR
 
 ## 核心功能（V1 – V4）
 
+- **多语言本地化（5 种语言）**
+  - 原生 `.lproj/Localizable.strings` 完整适配**简体中文、繁體中文、English、日本語、한국어**，默认跟随 macOS 系统语言，也支持在「设置 → 通用与路径」中实时切换。
 - **OpenEmu 风格原生封面墙（含键盘 & 手柄操控）**
   - 侧边栏按「全部游戏 / 我的收藏 / 最近游玩 / 机种」浏览，工具栏支持**分类筛选、实时搜索、多种排序、封面缩放**与右侧 `.inspector` 详情栏。
   - 支持**键盘方向键**游走封面 + `Return` 启动；连接手柄后（Apple `GameController`）自动支持**十字键/左摇杆选封面、`A` 启动、`Y` 收藏、`L/R` 切分类、`Home` 一键切 ES-DE 大屏**。
@@ -157,6 +159,7 @@ RetroMac/
 │   └── release.yml                    # v* 标签自动发布（自动识别 --prerelease）
 ├── Config/
 │   ├── Assets.xcassets/               # macOS AppIcon 图标集
+│   ├── Localization/                  # 5 语言本地化（en / zh-Hans / zh-Hant / ja / ko）
 │   ├── Info.plist
 │   └── RetroMac.entitlements          # 显式关闭 App Sandbox
 ├── docs/assets/icon.png               # README 展示图标

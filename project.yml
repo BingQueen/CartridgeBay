@@ -12,6 +12,7 @@ settings:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "0.6.0"
     CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_LANGUAGE: en
 
 targets:
   RetroMacCore:
@@ -32,6 +33,7 @@ targets:
     sources:
       - path: Sources/RetroMacApp
       - path: Config/Assets.xcassets
+      - path: Config/Localization
     dependencies:
       - target: RetroMacCore
         embed: true

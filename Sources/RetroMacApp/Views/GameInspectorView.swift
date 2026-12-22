@@ -12,6 +12,8 @@ struct GameInspectorView: View {
     }()
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         if let game = viewModel.selectedGame {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -50,7 +52,9 @@ struct GameInspectorView: View {
                             viewModel.launchGame(game)
                         } label: {
                             Label(
-                                viewModel.launchService.runningGameID == game.id ? "运行中…" : "启动游戏",
+                                viewModel.launchService.runningGameID == game.id
+                                    ? RetroMacL10n.tr("inspector.running", "运行中…")
+                                    : RetroMacL10n.tr("inspector.launch", "启动游戏"),
                                 systemImage: "play.fill"
                             )
                             .frame(maxWidth: .infinity)
@@ -68,14 +72,14 @@ struct GameInspectorView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .disabled(viewModel.isESDERunning)
-                        .help(game.isFavorite ? "取消收藏" : "加入收藏")
+                        .help(game.isFavorite ? RetroMacL10n.tr("context.unfavorite", "取消收藏") : RetroMacL10n.tr("context.favorite", "加入收藏"))
                     }
 
                     HStack(spacing: 8) {
                         Button {
                             viewModel.editingGame = game
                         } label: {
-                            Label("编辑信息", systemImage: "pencil")
+                            Label(RetroMacL10n.tr("inspector.editInfo", "编辑信息"), systemImage: "pencil")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
@@ -89,7 +93,7 @@ struct GameInspectorView: View {
                                     .controlSize(.small)
                                     .frame(maxWidth: .infinity)
                             } else {
-                                Label("刮削封面", systemImage: "sparkles")
+                                Label(RetroMacL10n.tr("inspector.scrapeCover", "刮削封面"), systemImage: "sparkles")
                                     .frame(maxWidth: .infinity)
                             }
                         }
@@ -98,7 +102,7 @@ struct GameInspectorView: View {
                     }
 
                     if viewModel.isESDERunning {
-                        Label("ES-DE 正在运行，元数据暂时锁定为只读。", systemImage: "lock.fill")
+                        Label(RetroMacL10n.tr("inspector.lockedNotice", "ES-DE 正在运行，元数据暂时锁定为只读。"), systemImage: "lock.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
@@ -111,7 +115,7 @@ struct GameInspectorView: View {
 
                     if let description = game.description, !description.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("简介")
+                            Text(RetroMacL10n.tr("inspector.description", "简介"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             Text(description)
@@ -126,7 +130,7 @@ struct GameInspectorView: View {
                     Divider()
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("ROM 文件")
+                        Text(RetroMacL10n.tr("inspector.romFile", "ROM 文件"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text(game.relativePath)
@@ -137,7 +141,7 @@ struct GameInspectorView: View {
                         Button {
                             viewModel.revealInFinder(game)
                         } label: {
-                            Label("在 Finder 中显示", systemImage: "folder")
+                            Label(RetroMacL10n.tr("common.revealInFinder", "在 Finder 中显示"), systemImage: "folder")
                                 .font(.caption)
                         }
                         .buttonStyle(.link)
@@ -150,7 +154,7 @@ struct GameInspectorView: View {
                 Image(systemName: "sidebar.right")
                     .font(.largeTitle)
                     .foregroundStyle(.tertiary)
-                Text("选择一款游戏查看详情")
+                Text(RetroMacL10n.tr("inspector.emptySelection", "选择一款游戏查看详情"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -160,11 +164,11 @@ struct GameInspectorView: View {
 
     private func statsRow(for game: GameEntry) -> some View {
         HStack(spacing: 10) {
-            statCard(title: "游玩次数", value: "\(game.playCount)")
-            statCard(title: "累计时长", value: formattedPlayTime(minutes: game.gameTimeMinutes))
+            statCard(title: RetroMacL10n.tr("inspector.playCount", "游玩次数"), value: "\(game.playCount)")
+            statCard(title: RetroMacL10n.tr("inspector.playTime", "累计时长"), value: formattedPlayTime(minutes: game.gameTimeMinutes))
             statCard(
-                title: "最近游玩",
-                value: game.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? "未游玩"
+                title: RetroMacL10n.tr("inspector.lastPlayed", "最近游玩"),
+                value: game.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? RetroMacL10n.tr("inspector.neverPlayed", "未游玩")
             )
         }
     }
@@ -192,11 +196,11 @@ struct GameInspectorView: View {
             }
         )
         return VStack(alignment: .leading, spacing: 6) {
-            Text("指定模拟器")
+            Text(RetroMacL10n.tr("inspector.altEmulator", "指定模拟器"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Picker("指定模拟器", selection: binding) {
-                Text("默认（\(system.commands.first?.label ?? "自动")）").tag("")
+            Picker(RetroMacL10n.tr("inspector.altEmulator", "指定模拟器"), selection: binding) {
+                Text(RetroMacL10n.fmt("inspector.defaultEmulator", "默认（%@）", system.commands.first?.label ?? RetroMacL10n.tr("common.auto", "自动"))).tag("")
                 ForEach(system.commands) { command in
                     Text(command.label).tag(command.label)
                 }
@@ -208,11 +212,11 @@ struct GameInspectorView: View {
 
     private func metadataSection(for game: GameEntry) -> some View {
         let candidates: [(String, String?)] = [
-            ("开发商", game.developer),
-            ("发行商", game.publisher),
-            ("类型", game.genre),
-            ("玩家人数", game.players),
-            ("发售日期", game.releaseDate.map { Self.dateFormatter.string(from: $0) })
+            (RetroMacL10n.tr("meta.developer", "开发商"), game.developer),
+            (RetroMacL10n.tr("meta.publisher", "发行商"), game.publisher),
+            (RetroMacL10n.tr("meta.genre", "类型"), game.genre),
+            (RetroMacL10n.tr("meta.players", "玩家人数"), game.players),
+            (RetroMacL10n.tr("meta.releaseDate", "发售日期"), game.releaseDate.map { Self.dateFormatter.string(from: $0) })
         ]
         let rows: [(String, String)] = candidates.compactMap { key, value in
             guard let value, !value.isEmpty else { return nil }
@@ -222,7 +226,7 @@ struct GameInspectorView: View {
         return Group {
             if !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("游戏信息")
+                    Text(RetroMacL10n.tr("inspector.gameInfo", "游戏信息"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -252,10 +256,12 @@ struct GameInspectorView: View {
             return "—"
         }
         if minutes < 60 {
-            return "\(minutes) 分钟"
+            return RetroMacL10n.fmt("time.minutes", "%d 分钟", minutes)
         }
         let hours = minutes / 60
         let remaining = minutes % 60
-        return remaining == 0 ? "\(hours) 小时" : "\(hours) 小时 \(remaining) 分"
+        return remaining == 0
+            ? RetroMacL10n.fmt("time.hours", "%d 小时", hours)
+            : RetroMacL10n.fmt("time.hoursMinutes", "%d 小时 %d 分", hours, remaining)
     }
 }

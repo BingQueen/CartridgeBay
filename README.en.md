@@ -53,6 +53,8 @@ flowchart LR
 
 ## Features (V1 – V4)
 
+- **5-Language Native Localization**
+  - Full `.lproj/Localizable.strings` support for **Simplified Chinese (`zh-Hans`), Traditional Chinese (`zh-Hant`), English (`en`), Japanese (`ja`), and Korean (`ko`)**, following macOS system language by default with an instant switcher in Settings.
 - **OpenEmu-inspired Desktop Cover Wall (Keyboard & Gamepad Ready)**
   - Sidebar slices (*All Games*, *Favorites*, *Recently Played*, and per-system counts), genre filtering, instant search, sorting, live cover scaling, and a native macOS 14 `.inspector` panel.
   - Navigate covers with **arrow keys** + launch with `Return`, or use any connected controller (`GameController`): **D-Pad/left stick** to move, `A` to launch, `Y` to favorite, `L/R` to switch views, and `Home` for ES-DE Big Picture.

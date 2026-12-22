@@ -13,12 +13,14 @@ struct SaveManagerSheet: View {
     }()
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("存档管理与 iCloud 同步")
+                    Text(RetroMacL10n.tr("saves.title", "存档管理与 iCloud 同步"))
                         .font(.title3.weight(.bold))
-                    Text("集中管理常用模拟器存档，支持时间戳快照备份或通过符号链接同步到 iCloud Drive / 任意云盘。")
+                    Text(RetroMacL10n.tr("saves.subtitle", "集中管理常用模拟器存档，支持时间戳快照备份或通过符号链接同步到 iCloud Drive / 任意云盘。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -26,7 +28,7 @@ struct SaveManagerSheet: View {
                 Button {
                     viewModel.backupAllSaves()
                 } label: {
-                    Label("全部快照备份", systemImage: "externaldrive.badge.plus")
+                    Label(RetroMacL10n.tr("saves.backupAll", "全部快照备份"), systemImage: "externaldrive.badge.plus")
                 }
                 .buttonStyle(.bordered)
             }
@@ -38,7 +40,7 @@ struct SaveManagerSheet: View {
                 Image(systemName: "icloud")
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("云同步根目录")
+                    Text(RetroMacL10n.tr("saves.cloudRootLabel", "云同步根目录"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(viewModel.effectiveSaveCloudRoot.path)
@@ -48,16 +50,16 @@ struct SaveManagerSheet: View {
                 }
                 Spacer()
                 if !viewModel.saveCloudRootOverride.isEmpty {
-                    Button("恢复 iCloud 默认") {
+                    Button(RetroMacL10n.tr("saves.resetICloud", "恢复 iCloud 默认")) {
                         viewModel.saveCloudRootOverride = ""
                     }
                     .controlSize(.small)
                 }
-                Button("选择目录…") {
+                Button(RetroMacL10n.tr("common.chooseFolder", "选择目录…")) {
                     chooseCloudRoot()
                 }
                 .controlSize(.small)
-                Button("刷新") {
+                Button(RetroMacL10n.tr("toolbar.refresh", "刷新")) {
                     viewModel.refreshSaveStatuses()
                 }
                 .controlSize(.small)
@@ -77,11 +79,11 @@ struct SaveManagerSheet: View {
             Divider()
 
             HStack {
-                Text("开启云同步时会自动合并新旧文件，并在冲突时保留副本至 .conflicts/ 目录，原目录保留 .pre-cloud-*.bak 备份。")
+                Text(RetroMacL10n.tr("saves.footerNote", "开启云同步时会自动合并新旧文件，并在冲突时保留副本至 .conflicts/ 目录，原目录保留 .pre-cloud-*.bak 备份。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("完成") {
+                Button(RetroMacL10n.tr("common.done", "完成")) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -102,7 +104,7 @@ struct SaveManagerSheet: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("\(status.location.emulatorName) — \(status.location.categoryTitle)")
+                    Text("\(status.location.emulatorName) — \(status.location.localizedCategoryTitle)")
                         .font(.callout.weight(.semibold))
                     stateBadge(status.state)
                 }
@@ -122,17 +124,17 @@ struct SaveManagerSheet: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("在 Finder 中显示")
+            .help(RetroMacL10n.tr("common.revealInFinder", "在 Finder 中显示"))
 
             switch status.state {
             case .linkedToCloud:
-                Button("解除链接") {
+                Button(RetroMacL10n.tr("saves.unlink", "解除链接")) {
                     viewModel.disableCloudSync(for: status)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             case .localOnly, .missingLocal:
-                Button("开启云同步") {
+                Button(RetroMacL10n.tr("saves.enableSync", "开启云同步")) {
                     viewModel.enableCloudSync(for: status)
                 }
                 .buttonStyle(.borderedProminent)
@@ -164,21 +166,21 @@ struct SaveManagerSheet: View {
     private func stateBadge(_ state: SaveSyncLinkState) -> some View {
         switch state {
         case .linkedToCloud(_, let count, let bytes):
-            Text("已云同步 · \(count) 个文件（\(Self.byteFormatter.string(fromByteCount: bytes))）")
+            Text(RetroMacL10n.fmt("saves.stateLinked", "已云同步 · %d 个文件（%@）", count, Self.byteFormatter.string(fromByteCount: bytes)))
                 .font(.caption2)
                 .foregroundStyle(.green)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .background(Color.green.opacity(0.14), in: Capsule())
         case .localOnly(let count, let bytes):
-            Text("仅本地 · \(count) 个文件（\(Self.byteFormatter.string(fromByteCount: bytes))）")
+            Text(RetroMacL10n.fmt("saves.stateLocal", "仅本地 · %d 个文件（%@）", count, Self.byteFormatter.string(fromByteCount: bytes)))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .background(.quaternary, in: Capsule())
         case .missingLocal:
-            Text("尚未生成")
+            Text(RetroMacL10n.tr("saves.stateMissing", "尚未生成"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 6)
@@ -189,7 +191,7 @@ struct SaveManagerSheet: View {
 
     private func chooseCloudRoot() {
         let panel = NSOpenPanel()
-        panel.title = "选择云盘存档同步目录（如 iCloud Drive / Dropbox）"
+        panel.title = RetroMacL10n.tr("saves.pickCloudTitle", "选择云盘存档同步目录（如 iCloud Drive / Dropbox）")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

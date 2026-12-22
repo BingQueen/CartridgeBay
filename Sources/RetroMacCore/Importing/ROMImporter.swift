@@ -9,9 +9,9 @@ public enum ROMImportMode: String, Sendable, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .copy:
-            return "复制文件（保留源文件）"
+            return RetroMacL10n.tr("import.mode.copy", "复制文件（保留源文件）")
         case .move:
-            return "移动文件"
+            return RetroMacL10n.tr("import.mode.move", "移动文件")
         }
     }
 }
@@ -25,9 +25,9 @@ public enum ROMCollisionPolicy: String, Sendable, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .skip:
-            return "跳过同名文件"
+            return RetroMacL10n.tr("import.collision.skip", "跳过同名文件")
         case .overwrite:
-            return "覆盖同名文件"
+            return RetroMacL10n.tr("import.collision.overwrite", "覆盖同名文件")
         }
     }
 }

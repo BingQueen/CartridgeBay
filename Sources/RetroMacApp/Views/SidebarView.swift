@@ -5,33 +5,35 @@ struct SidebarView: View {
     @Bindable var viewModel: LibraryViewModel
 
     var body: some View {
+        let _ = viewModel.localizationRevision
+
         List(selection: $viewModel.selectedFilter) {
-            Section("媒体库") {
+            Section(RetroMacL10n.tr("sidebar.library", "媒体库")) {
                 sidebarRow(
-                    title: "全部游戏",
+                    title: RetroMacL10n.tr("sidebar.allGames", "全部游戏"),
                     systemImage: "square.grid.2x2",
                     count: viewModel.visibleGamesCount
                 )
                 .tag(SidebarFilter.allGames)
 
                 sidebarRow(
-                    title: "我的收藏",
+                    title: RetroMacL10n.tr("sidebar.favorites", "我的收藏"),
                     systemImage: "star.fill",
                     count: viewModel.favoritesCount
                 )
                 .tag(SidebarFilter.favorites)
 
                 sidebarRow(
-                    title: "最近游玩",
+                    title: RetroMacL10n.tr("sidebar.recentlyPlayed", "最近游玩"),
                     systemImage: "clock.fill",
                     count: viewModel.recentlyPlayedCount
                 )
                 .tag(SidebarFilter.recentlyPlayed)
             }
 
-            Section("机种") {
+            Section(RetroMacL10n.tr("sidebar.systems", "机种")) {
                 if viewModel.systemsWithGames.isEmpty {
-                    Text("暂无游戏目录")
+                    Text(RetroMacL10n.tr("sidebar.noSystems", "暂无游戏目录"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -86,13 +88,14 @@ struct SidebarView: View {
                     .lineLimit(1)
                 Spacer()
                 if viewModel.gamepadService.isControllerConnected {
+                    let names = viewModel.gamepadService.connectedControllerNames.joined(separator: ", ")
                     Image(systemName: "gamecontroller.fill")
                         .font(.caption)
                         .foregroundStyle(Color.accentColor)
-                        .help("已连接手柄：\(viewModel.gamepadService.connectedControllerNames.joined(separator: "、"))（方向键选封面 · A 启动 · Y 收藏 · L/R 切分类 · Home 进 ES-DE）")
+                        .help(RetroMacL10n.fmt("sidebar.gamepadHelp", "已连接手柄：%@（方向键选封面 · A 启动 · Y 收藏 · L/R 切分类 · Home 进 ES-DE）", names))
                 }
                 if viewModel.isDemoMode {
-                    Button("退出演示") {
+                    Button(RetroMacL10n.tr("sidebar.exitDemo", "退出演示")) {
                         viewModel.exitDemoLibrary()
                     }
                     .buttonStyle(.link)
@@ -120,15 +123,15 @@ struct SidebarView: View {
 
     private var statusText: String {
         if viewModel.isESDERunning {
-            return "ES-DE 运行中（只读锁）"
+            return RetroMacL10n.tr("status.esdeLockedShort", "ES-DE 运行中（只读锁）")
         }
         if let emu = viewModel.launchService.runningEmulatorLabel {
-            return "正在运行：\(emu)"
+            return RetroMacL10n.fmt("status.runningEmulator", "正在运行：%@", emu)
         }
         if viewModel.isDemoMode {
-            return "演示模式"
+            return RetroMacL10n.tr("status.demoModeShort", "演示模式")
         }
-        return viewModel.statusMessage ?? "就绪"
+        return viewModel.statusMessage ?? RetroMacL10n.tr("status.ready", "就绪")
     }
 
     private func iconName(for systemName: String) -> String {

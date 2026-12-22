@@ -54,7 +54,9 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
         let devID = config.screenScraperDevID.trimmingCharacters(in: .whitespacesAndNewlines)
         let devPassword = config.screenScraperDevPassword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !devID.isEmpty, !devPassword.isEmpty else {
-            throw ScraperError.missingCredentials("请填写 ScreenScraper Dev ID 与 Dev Password。")
+            throw ScraperError.missingCredentials(
+                RetroMacL10n.tr("error.scraper.ssMissingCreds", "请填写 ScreenScraper Dev ID 与 Dev Password。")
+            )
         }
 
         let sysKey = game.systemName.lowercased()
@@ -63,7 +65,7 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
         }
 
         guard var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false) else {
-            throw ScraperError.decodingError("无法构建 ScreenScraper 请求 URL")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.ssBadURL", "无法构建 ScreenScraper 请求 URL"))
         }
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "devid", value: devID),
@@ -90,7 +92,7 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
 
         components.queryItems = queryItems
         guard let requestURL = components.url else {
-            throw ScraperError.decodingError("无法构建 ScreenScraper 请求 URL")
+            throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.ssBadURL", "无法构建 ScreenScraper 请求 URL"))
         }
 
         var request = URLRequest(url: requestURL)

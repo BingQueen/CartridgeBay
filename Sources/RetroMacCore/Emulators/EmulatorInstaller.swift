@@ -10,15 +10,15 @@ public enum EmulatorInstallError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noDirectDownloadURL(let name):
-            return "\(name) 暂无直链安装包，请点击前往官网手动下载。"
+            return RetroMacL10n.fmt("error.install.noDirectURL", "%@ 暂无直链安装包，请点击前往官网手动下载。", name)
         case .downloadFailed(let reason):
-            return "下载失败：\(reason)"
+            return RetroMacL10n.fmt("error.install.downloadFailed", "下载失败：%@", reason)
         case .extractionFailed(let reason):
-            return "解压或挂载镜像失败：\(reason)"
+            return RetroMacL10n.fmt("error.install.extractFailed", "解压或挂载镜像失败：%@", reason)
         case .appBundleNotFoundInArchive:
-            return "下载的安装包内未找到 .app 应用。"
+            return RetroMacL10n.tr("error.install.appNotFound", "下载的安装包内未找到 .app 应用。")
         case .installFailed(let reason):
-            return "安装失败：\(reason)"
+            return RetroMacL10n.fmt("error.install.failed", "安装失败：%@", reason)
         }
     }
 }
@@ -125,7 +125,9 @@ public struct EmulatorInstaller: Sendable {
                 try fileManager.moveItem(at: destinationAppURL, to: backup)
                 backupURL = backup
             } catch {
-                throw EmulatorInstallError.installFailed("无法替换旧版本：\(error.localizedDescription)")
+                throw EmulatorInstallError.installFailed(
+                    RetroMacL10n.fmt("error.install.replaceFailed", "无法替换旧版本：%@", error.localizedDescription)
+                )
             }
         }
 
@@ -172,7 +174,9 @@ public struct EmulatorInstaller: Sendable {
                 arguments: ["attach", archiveURL.path, "-nobrowse", "-readonly", "-plist"]
             )
             guard let mountPoint = Self.parseDMGMountPoint(from: plistData) else {
-                throw EmulatorInstallError.extractionFailed("无法解析 DMG 挂载路径")
+                throw EmulatorInstallError.extractionFailed(
+                    RetroMacL10n.tr("error.install.dmgMountParse", "无法解析 DMG 挂载路径")
+                )
             }
             defer {
                 _ = try? runCommand(
@@ -216,7 +220,9 @@ public struct EmulatorInstaller: Sendable {
             return foundApp
         }
 
-        throw EmulatorInstallError.extractionFailed("不支持的安装包格式：\(archiveURL.lastPathComponent)")
+        throw EmulatorInstallError.extractionFailed(
+            RetroMacL10n.fmt("error.install.unsupportedFormat", "不支持的安装包格式：%@", archiveURL.lastPathComponent)
+        )
     }
 
     private func findAppBundle(in directory: URL, preferredNames: [String]) -> URL? {
@@ -274,7 +280,9 @@ public struct EmulatorInstaller: Sendable {
         do {
             try process.run()
         } catch {
-            throw EmulatorInstallError.extractionFailed("无法执行 \(executablePath)：\(error.localizedDescription)")
+            throw EmulatorInstallError.extractionFailed(
+                RetroMacL10n.fmt("error.install.execFailed", "无法执行 %@：%@", executablePath, error.localizedDescription)
+            )
         }
 
         // Drain stdout and stderr concurrently to EOF before waitUntilExit() to avoid 64 KB pipe deadlocks.
@@ -293,7 +301,7 @@ public struct EmulatorInstaller: Sendable {
         if process.terminationStatus != 0 {
             let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             throw EmulatorInstallError.extractionFailed(
-                errText.isEmpty ? "命令退出码 \(process.terminationStatus)" : errText
+                errText.isEmpty ? RetroMacL10n.fmt("error.install.exitCode", "命令退出码 %d", process.terminationStatus) : errText
             )
         }
         return outData

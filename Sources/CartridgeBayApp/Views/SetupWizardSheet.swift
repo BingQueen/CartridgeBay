@@ -11,6 +11,7 @@ struct SetupWizardSheet: View {
         case directories = 1
         case apps = 2
         case extras = 3
+        case graphics = 4
 
         var title: String {
             switch self {
@@ -22,6 +23,8 @@ struct SetupWizardSheet: View {
                 return CartridgeBayL10n.tr("wizard.step.apps", "3. 模拟器安装")
             case .extras:
                 return CartridgeBayL10n.tr("wizard.step.extras", "4. 核心与刮削器")
+            case .graphics:
+                return CartridgeBayL10n.tr("wizard.step.graphics", "5. 画质预设")
             }
         }
     }
@@ -43,6 +46,8 @@ struct SetupWizardSheet: View {
     @State private var showAllWizardEmulators: Bool = false
     @State private var wizardInstallTask: Task<Void, Never>?
     @State private var scraperDraft: ScraperConfiguration
+    @State private var graphicsDraft: EmulatorPresetProfile
+    @State private var applyGraphicsOnFinish: Bool = true
 
     init(viewModel: LibraryViewModel) {
         self.viewModel = viewModel
@@ -54,6 +59,7 @@ struct SetupWizardSheet: View {
         _esdeDataOverride = State(initialValue: viewModel.esdeDataPathOverride)
         _esdeAppOverride = State(initialValue: viewModel.esdeAppPathOverride)
         _scraperDraft = State(initialValue: viewModel.scraperConfig)
+        _graphicsDraft = State(initialValue: viewModel.emulatorPresetProfile)
     }
 
     private var portableLayout: PortableWorkspaceLayout {
@@ -132,6 +138,8 @@ struct SetupWizardSheet: View {
                         appsStepView
                     case .extras:
                         extrasStepView
+                    case .graphics:
+                        graphicsStepView
                     }
                 }
                 .padding(24)
@@ -140,7 +148,7 @@ struct SetupWizardSheet: View {
             Divider()
             footerBar
         }
-        .frame(width: 680, height: 560)
+        .frame(width: 720, height: 580)
     }
 
     // MARK: - Header & Footer
@@ -226,7 +234,7 @@ struct SetupWizardSheet: View {
                 }
             }
 
-            if currentStep != .extras {
+            if currentStep != .graphics {
                 Button(CartridgeBayL10n.tr("wizard.next", "下一步")) {
                     if let next = Step(rawValue: currentStep.rawValue + 1) {
                         currentStep = next
@@ -1122,10 +1130,137 @@ struct SetupWizardSheet: View {
             .clipShape(Capsule())
     }
 
+    // MARK: - Step 5: Global Graphics & Core Presets
+
+    private var graphicsStepView: some View {
+        let supportedNames = EmulatorCatalog.all
+            .filter { EmulatorConfigSyncService.supportedEmulatorIDs.contains($0.id) }
+            .map(\.displayName)
+            .joined(separator: " · ")
+
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(CartridgeBayL10n.tr("wizard.graphics.heading", "为所有核心与模拟器应用统一画质预设"))
+                    .font(.headline)
+                Text(CartridgeBayL10n.tr("wizard.graphics.subtitle", "选择一个画质档位或微调参数，完成向导时将自动同步到 RetroArch 及主流独立模拟器。后续可在「设置 → 画质与显示」或游戏详情页单独微调任意核心。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                ForEach(GraphicsQualityTier.allCases) { tier in
+                    let isSelected = graphicsDraft.matchingTier == tier
+                    Button {
+                        graphicsDraft = tier.profile
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Image(systemName: tier.systemImage)
+                                    .font(.title3)
+                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                Text(tier.title)
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if tier == .balancedHD {
+                                    Text(CartridgeBayL10n.tr("wizard.recommended", "推荐"))
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.15))
+                                        .foregroundStyle(Color.accentColor)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            Text(tier.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(
+                            isSelected ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.22), lineWidth: isSelected ? 1.8 : 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(CartridgeBayL10n.tr("wizard.graphics.customParams", "细节微调"))
+                    .font(.subheadline.weight(.semibold))
+
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                    GridRow {
+                        Text(CartridgeBayL10n.tr("preset.resolution", "内渲染分辨率"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: $graphicsDraft.internalResolutionScale) {
+                            ForEach(ResolutionScalePreset.allCases) { scale in
+                                Text(scale.title).tag(scale)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 240)
+                    }
+
+                    GridRow {
+                        Text(CartridgeBayL10n.tr("preset.aspect", "画面比例"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: $graphicsDraft.aspectRatio) {
+                            ForEach(AspectRatioPreset.allCases) { ratio in
+                                Text(ratio.title).tag(ratio)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 240)
+                    }
+                }
+
+                Divider()
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {
+                    Toggle(CartridgeBayL10n.tr("preset.fullscreen", "启动即全屏"), isOn: $graphicsDraft.launchFullscreen)
+                    Toggle(CartridgeBayL10n.tr("preset.integerScaling", "整数像素缩放（2D 像素更锐利）"), isOn: $graphicsDraft.integerScaling)
+                    Toggle(CartridgeBayL10n.tr("preset.vsync", "开启垂直同步 (VSync)"), isOn: $graphicsDraft.vsyncEnabled)
+                    Toggle(CartridgeBayL10n.tr("preset.controllerAuto", "自动配置手柄 (SDL2)"), isOn: $graphicsDraft.controllerAutoConfig)
+                }
+                .font(.callout)
+            }
+            .padding(14)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(CartridgeBayL10n.tr("wizard.graphics.applyOnFinish", "完成向导时立即同步到所有支持的模拟器与核心（自动备份原配置）"), isOn: $applyGraphicsOnFinish)
+                    .font(.callout.weight(.medium))
+                Text(CartridgeBayL10n.fmt("wizard.graphics.supportedTargets", "覆盖范围：%@", supportedNames))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     // MARK: - Actions
 
     private func finishSetup() {
         viewModel.saveScraperConfig(scraperDraft)
+        if applyGraphicsOnFinish {
+            viewModel.applyEmulatorPresets(
+                profile: graphicsDraft,
+                emulatorIDs: EmulatorConfigSyncService.supportedEmulatorIDs
+            )
+        } else {
+            viewModel.emulatorPresetProfile = graphicsDraft
+            try? graphicsDraft.save()
+        }
         viewModel.completeSetupWizard(
             mode: selectedMode,
             portableRoot: portableRoot,

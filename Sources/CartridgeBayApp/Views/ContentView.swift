@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var viewModel: LibraryViewModel
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let _ = viewModel.localizationRevision
@@ -42,6 +43,9 @@ struct ContentView: View {
         }
         .sheet(item: $viewModel.editingGame) { game in
             GameEditorSheet(game: game, viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.coreSettingsGame) { game in
+            CoreGraphicsSettingsSheet(game: game, viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isScrapeSheetPresented) {
             ScrapeProgressSheet(viewModel: viewModel)
@@ -362,6 +366,13 @@ struct ContentView: View {
                 Label(CartridgeBayL10n.tr("toolbar.inspector", "详情"), systemImage: "sidebar.right")
             }
             .help(CartridgeBayL10n.tr("toolbar.inspectorHelp", "显示或隐藏游戏详情栏"))
+
+            Button {
+                openSettings()
+            } label: {
+                Label(CartridgeBayL10n.tr("toolbar.settings", "设置"), systemImage: "gearshape")
+            }
+            .help(CartridgeBayL10n.tr("toolbar.settingsHelp", "打开通用、画质与刮削器设置 (⌘,)"))
         }
 
         ToolbarItem(placement: .primaryAction) {

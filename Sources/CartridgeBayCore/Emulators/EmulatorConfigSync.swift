@@ -41,6 +41,76 @@ public enum ResolutionScalePreset: Int, Sendable, Codable, CaseIterable, Identif
     }
 }
 
+public enum GraphicsQualityTier: String, Sendable, Codable, CaseIterable, Identifiable {
+    case retroOriginal
+    case balancedHD
+    case ultra4K
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .retroOriginal:
+            return CartridgeBayL10n.tr("preset.tier.retro.title", "原汁原味复古")
+        case .balancedHD:
+            return CartridgeBayL10n.tr("preset.tier.balanced.title", "均衡高清")
+        case .ultra4K:
+            return CartridgeBayL10n.tr("preset.tier.ultra.title", "极致 4K 高清")
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .retroOriginal:
+            return CartridgeBayL10n.tr("preset.tier.retro.desc", "1x 原生分辨率 · 4:3 比例 · 整数像素缩放 · 垂直同步")
+        case .balancedHD:
+            return CartridgeBayL10n.tr("preset.tier.balanced.desc", "3x (1080p) 内渲染 · 自动机种比例 · 垂直同步 · 兼顾画质与流畅度")
+        case .ultra4K:
+            return CartridgeBayL10n.tr("preset.tier.ultra.desc", "4x (4K) 内渲染 · 16:9 宽屏 · 垂直同步 · 适合 Apple Silicon 高性能机型")
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .retroOriginal: return "tv.inset.filled"
+        case .balancedHD: return "sparkles.tv"
+        case .ultra4K: return "4k.tv"
+        }
+    }
+
+    public var profile: EmulatorPresetProfile {
+        switch self {
+        case .retroOriginal:
+            return EmulatorPresetProfile(
+                launchFullscreen: true,
+                aspectRatio: .classic4x3,
+                integerScaling: true,
+                internalResolutionScale: .native1x,
+                vsyncEnabled: true,
+                controllerAutoConfig: true
+            )
+        case .balancedHD:
+            return EmulatorPresetProfile(
+                launchFullscreen: true,
+                aspectRatio: .auto,
+                integerScaling: false,
+                internalResolutionScale: .fhd3x,
+                vsyncEnabled: true,
+                controllerAutoConfig: true
+            )
+        case .ultra4K:
+            return EmulatorPresetProfile(
+                launchFullscreen: true,
+                aspectRatio: .widescreen16x9,
+                integerScaling: false,
+                internalResolutionScale: .uhd4x,
+                vsyncEnabled: true,
+                controllerAutoConfig: true
+            )
+        }
+    }
+}
+
 /// Unified RetroBat-style visual & input preset profile injected into standalone emulators.
 public struct EmulatorPresetProfile: Sendable, Codable, Equatable {
     public var launchFullscreen: Bool
@@ -64,6 +134,10 @@ public struct EmulatorPresetProfile: Sendable, Codable, Equatable {
         self.internalResolutionScale = internalResolutionScale
         self.vsyncEnabled = vsyncEnabled
         self.controllerAutoConfig = controllerAutoConfig
+    }
+
+    public var matchingTier: GraphicsQualityTier? {
+        GraphicsQualityTier.allCases.first { $0.profile == self }
     }
 
     public static func defaultConfigURL(fileManager: FileManager = .default) -> URL {
@@ -529,5 +603,211 @@ public struct EmulatorConfigSyncService: @unchecked Sendable {
                 "[config] rend.UseVsync = \(vsyncValue)"
             ]
         )
+    }
+
+    // MARK: - RetroArch Per-Core / Per-Game Override Files (`--appendconfig`)
+
+    public func retroArchOverridesDirectory() -> URL {
+        homeDirectory
+            .appendingPathComponent("Library/Application Support/CartridgeBay/retroarch_overrides", isDirectory: true)
+    }
+
+    public func retroArchOverrideURL(forKey key: String) -> URL {
+        let safeKey = Self.sanitizeOverrideKey(key)
+        return retroArchOverridesDirectory()
+            .appendingPathComponent("\(safeKey).cfg", isDirectory: false)
+    }
+
+    @discardableResult
+    public func writeRetroArchOverride(profile: EmulatorPresetProfile, forKey key: String) throws -> URL {
+        let fileURL = retroArchOverrideURL(forKey: key)
+        let parentDir = fileURL.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: parentDir.path) {
+            try fileManager.createDirectory(at: parentDir, withIntermediateDirectories: true)
+        }
+        let spec = retroArchSpec(profile: profile)
+        guard case .retroArch(let updates) = spec.payload else {
+            return fileURL
+        }
+        let patched = RetroArchConfigPatcher.patch(content: "", updates: updates)
+        try Data(patched.utf8).write(to: fileURL, options: .atomic)
+        return fileURL
+    }
+
+    public func removeRetroArchOverride(forKey key: String) {
+        let fileURL = retroArchOverrideURL(forKey: key)
+        if fileManager.fileExists(atPath: fileURL.path) {
+            try? fileManager.removeItem(at: fileURL)
+        }
+    }
+
+    public func existingRetroArchOverrideURL(for target: EmulatorCoreTarget, gameID: String?) -> URL? {
+        if let gameID, !gameID.isEmpty {
+            let gameURL = retroArchOverrideURL(forKey: "game:\(gameID)")
+            if fileManager.fileExists(atPath: gameURL.path) {
+                return gameURL
+            }
+        }
+        let coreURL = retroArchOverrideURL(forKey: target.id)
+        if fileManager.fileExists(atPath: coreURL.path) {
+            return coreURL
+        }
+        return nil
+    }
+
+    private static func sanitizeOverrideKey(_ key: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        return key.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
+            .reduce(into: "") { $0.append($1) }
+    }
+}
+
+/// Identifies the concrete emulator or RetroArch libretro core targeted by an `EmulatorCommand`.
+public struct EmulatorCoreTarget: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let emulatorID: String
+    public let displayName: String
+    public let coreFilename: String?
+    public let isRetroArchCore: Bool
+
+    public var supportsConfigSync: Bool {
+        isRetroArchCore || EmulatorConfigSyncService.supportedEmulatorIDs.contains(emulatorID)
+    }
+
+    public init(
+        id: String,
+        emulatorID: String,
+        displayName: String,
+        coreFilename: String? = nil,
+        isRetroArchCore: Bool = false
+    ) {
+        self.id = id
+        self.emulatorID = emulatorID
+        self.displayName = displayName
+        self.coreFilename = coreFilename
+        self.isRetroArchCore = isRetroArchCore
+    }
+
+    public static func resolve(from command: EmulatorCommand) -> EmulatorCoreTarget {
+        if command.isRetroArchCore {
+            let coreFile = extractRetroArchCoreFilename(from: command.template)
+            let stem = coreFile?
+                .replacingOccurrences(of: "_libretro.dylib", with: "")
+                .replacingOccurrences(of: ".dylib", with: "")
+                ?? command.label.lowercased().replacingOccurrences(of: " ", with: "_")
+            return EmulatorCoreTarget(
+                id: "core:\(stem)",
+                emulatorID: "retroarch",
+                displayName: "RetroArch · \(command.label)",
+                coreFilename: coreFile,
+                isRetroArchCore: true
+            )
+        }
+
+        let emulatorID = extractStandaloneEmulatorID(from: command.template, fallbackLabel: command.label)
+        return EmulatorCoreTarget(
+            id: "emulator:\(emulatorID)",
+            emulatorID: emulatorID,
+            displayName: command.label,
+            coreFilename: nil,
+            isRetroArchCore: false
+        )
+    }
+
+    private static func extractRetroArchCoreFilename(from template: String) -> String? {
+        for token in template.split(whereSeparator: \.isWhitespace) {
+            let cleaned = token.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            if cleaned.lowercased().hasSuffix(".dylib") {
+                return URL(fileURLWithPath: cleaned).lastPathComponent
+            }
+        }
+        return nil
+    }
+
+    private static func extractStandaloneEmulatorID(from template: String, fallbackLabel: String) -> String {
+        let upper = template.uppercased()
+        let mappings: [(token: String, id: String)] = [
+            ("%EMULATOR_DOLPHIN%", "dolphin"),
+            ("%EMULATOR_PCSX2%", "pcsx2"),
+            ("%EMULATOR_DUCKSTATION%", "duckstation"),
+            ("%EMULATOR_PPSSPP%", "ppsspp"),
+            ("%EMULATOR_AZAHAR%", "azahar"),
+            ("%EMULATOR_LIME3DS%", "azahar"),
+            ("%EMULATOR_CITRA%", "azahar"),
+            ("%EMULATOR_FLYCAST%", "flycast"),
+            ("%EMULATOR_RPCS3%", "rpcs3"),
+            ("%EMULATOR_RYUJINX%", "ryujinx"),
+            ("%EMULATOR_CEMU%", "cemu"),
+            ("%EMULATOR_MELONDS%", "melonds"),
+            ("%EMULATOR_MGBA%", "mgba"),
+            ("%EMULATOR_SCUMMVM%", "scummvm"),
+            ("%EMULATOR_DOSBOX", "dosbox-staging"),
+            ("%EMULATOR_XEMU%", "xemu")
+        ]
+        for mapping in mappings where upper.contains(mapping.token) {
+            return mapping.id
+        }
+        return fallbackLabel.lowercased().replacingOccurrences(of: " ", with: "-")
+    }
+}
+
+/// Persisted per-core and per-game graphics overrides stored alongside `emulator_presets.json`.
+public struct EmulatorCoreOverrideStore: Sendable, Codable, Equatable {
+    public var coreOverrides: [String: EmulatorPresetProfile]
+    public var gameOverrides: [String: EmulatorPresetProfile]
+
+    public init(
+        coreOverrides: [String: EmulatorPresetProfile] = [:],
+        gameOverrides: [String: EmulatorPresetProfile] = [:]
+    ) {
+        self.coreOverrides = coreOverrides
+        self.gameOverrides = gameOverrides
+    }
+
+    public static func defaultConfigURL(fileManager: FileManager = .default) -> URL {
+        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
+        return base
+            .appendingPathComponent("CartridgeBay", isDirectory: true)
+            .appendingPathComponent("core_overrides.json", isDirectory: false)
+    }
+
+    public static func load(from url: URL = defaultConfigURL()) -> EmulatorCoreOverrideStore {
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(EmulatorCoreOverrideStore.self, from: data) else {
+            return EmulatorCoreOverrideStore()
+        }
+        return decoded
+    }
+
+    public func save(to url: URL = defaultConfigURL(), fileManager: FileManager = .default) throws {
+        let parent = url.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: parent.path) {
+            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(self).write(to: url, options: .atomic)
+    }
+
+    public func effectiveProfile(
+        for target: EmulatorCoreTarget,
+        gameID: String?,
+        globalProfile: EmulatorPresetProfile
+    ) -> EmulatorPresetProfile {
+        if let gameID, let gameOverride = gameOverrides[gameID] {
+            return gameOverride
+        }
+        if let coreOverride = coreOverrides[target.id] {
+            return coreOverride
+        }
+        return globalProfile
+    }
+
+    public func hasOverride(for target: EmulatorCoreTarget, gameID: String?) -> Bool {
+        if let gameID, gameOverrides[gameID] != nil {
+            return true
+        }
+        return coreOverrides[target.id] != nil
     }
 }

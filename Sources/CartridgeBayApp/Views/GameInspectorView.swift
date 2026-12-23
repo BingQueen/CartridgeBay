@@ -13,6 +13,7 @@ struct GameInspectorView: View {
 
     var body: some View {
         let _ = viewModel.localizationRevision
+        let _ = viewModel.configSyncRevision
 
         if let game = viewModel.selectedGame {
             ScrollView {
@@ -129,6 +130,10 @@ struct GameInspectorView: View {
 
                     if let system = viewModel.system(named: game.systemName), system.commands.count > 1 {
                         emulatorPicker(for: game, system: system)
+                    }
+
+                    if let target = viewModel.activeCoreTarget(for: game) {
+                        coreGraphicsSection(for: game, target: target)
                     }
 
                     if let description = game.description, !description.isEmpty {
@@ -313,6 +318,65 @@ struct GameInspectorView: View {
         }
     }
 
+    private func coreGraphicsSection(for game: GameEntry, target: EmulatorCoreTarget) -> some View {
+        let profile = viewModel.effectiveGraphicsProfile(for: game, target: target)
+        let isCustomized = viewModel.hasCustomGraphicsOverride(for: game, target: target)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(CartridgeBayL10n.tr("inspector.coreSettings.title", "核心画质设置"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if isCustomized {
+                    Text(CartridgeBayL10n.tr("inspector.coreSettings.customized", "已自定义"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                }
+            }
+
+            Button {
+                viewModel.coreSettingsGame = game
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.callout)
+                        .foregroundStyle(Color.accentColor)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(target.displayName)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text("\(profile.internalResolutionScale.title) · \(profile.aspectRatio.title)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.8)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isESDERunning)
+        }
+    }
+
     private func metadataSection(for game: GameEntry) -> some View {
         let candidates: [(String, String?)] = [
             (CartridgeBayL10n.tr("meta.developer", "开发商"), game.developer),
@@ -366,5 +430,203 @@ struct GameInspectorView: View {
         return remaining == 0
             ? CartridgeBayL10n.fmt("time.hours", "%d 小时", hours)
             : CartridgeBayL10n.fmt("time.hoursMinutes", "%d 小时 %d 分", hours, remaining)
+    }
+}
+
+struct CoreGraphicsSettingsSheet: View {
+    let game: GameEntry
+    @Bindable var viewModel: LibraryViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draftProfile: EmulatorPresetProfile
+    @State private var perGameScope: Bool
+
+    init(game: GameEntry, viewModel: LibraryViewModel) {
+        self.game = game
+        self.viewModel = viewModel
+        let target = viewModel.activeCoreTarget(for: game)
+        let hasGameOverride = viewModel.coreOverrideStore.gameOverrides[game.id] != nil
+        _perGameScope = State(initialValue: hasGameOverride)
+        if let target {
+            _draftProfile = State(initialValue: viewModel.effectiveGraphicsProfile(for: game, target: target))
+        } else {
+            _draftProfile = State(initialValue: viewModel.emulatorPresetProfile)
+        }
+    }
+
+    var body: some View {
+        let _ = viewModel.localizationRevision
+        let target = viewModel.activeCoreTarget(for: game)
+
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles.tv")
+                    .font(.system(size: 26))
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CartridgeBayL10n.tr("coreSettings.title", "单个核心 / 游戏画质设置"))
+                        .font(.headline)
+                    Text("\(game.name) · \(target?.displayName ?? game.systemName.uppercased())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .background(.bar)
+
+            Divider()
+
+            if let target {
+                Form {
+                    if target.isRetroArchCore {
+                        Section(CartridgeBayL10n.tr("coreSettings.scope.title", "生效范围")) {
+                            Picker(CartridgeBayL10n.tr("coreSettings.scope.label", "应用于"), selection: $perGameScope) {
+                                Text(CartridgeBayL10n.fmt("coreSettings.scope.core", "整个 %@ 核心", target.displayName))
+                                    .tag(false)
+                                Text(CartridgeBayL10n.tr("coreSettings.scope.game", "仅当前游戏"))
+                                    .tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                    }
+
+                    Section(CartridgeBayL10n.tr("settings.graphics.quickTiers", "快捷画质预设（一键套用）")) {
+                        HStack(spacing: 8) {
+                            ForEach(GraphicsQualityTier.allCases) { tier in
+                                let isSelected = draftProfile.matchingTier == tier
+                                Button {
+                                    draftProfile = tier.profile
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: tier.systemImage)
+                                                .font(.caption)
+                                                .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                            Text(tier.title)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                        }
+                                        Text(tier.subtitle)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                                    .background(
+                                        isSelected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
+                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Section(CartridgeBayL10n.tr("coreSettings.sectionParams", "画质与输入参数")) {
+                        Toggle(CartridgeBayL10n.tr("preset.fullscreen", "启动即全屏"), isOn: $draftProfile.launchFullscreen)
+                        if !target.isRetroArchCore {
+                            Picker(CartridgeBayL10n.tr("preset.resolution", "内渲染分辨率"), selection: $draftProfile.internalResolutionScale) {
+                                ForEach(ResolutionScalePreset.allCases) { scale in
+                                    Text(scale.title).tag(scale)
+                                }
+                            }
+                        }
+                        Picker(CartridgeBayL10n.tr("preset.aspect", "画面比例"), selection: $draftProfile.aspectRatio) {
+                            ForEach(AspectRatioPreset.allCases) { ratio in
+                                Text(ratio.title).tag(ratio)
+                            }
+                        }
+                        Toggle(CartridgeBayL10n.tr("preset.integerScaling", "整数像素缩放（2D 像素更锐利）"), isOn: $draftProfile.integerScaling)
+                        Toggle(CartridgeBayL10n.tr("preset.vsync", "开启垂直同步 (VSync)"), isOn: $draftProfile.vsyncEnabled)
+                        Toggle(CartridgeBayL10n.tr("preset.controllerAuto", "自动配置手柄 (SDL2)"), isOn: $draftProfile.controllerAutoConfig)
+                    }
+
+                    Section {
+                        if target.isRetroArchCore {
+                            Label(
+                                CartridgeBayL10n.tr(
+                                    "coreSettings.note.retroarch",
+                                    "通过 RetroArch 的 --appendconfig 独立覆写文件生效，不会破坏全局 retroarch.cfg。"
+                                ),
+                                systemImage: "info.circle"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        } else if target.supportsConfigSync {
+                            Label(
+                                CartridgeBayL10n.fmt(
+                                    "coreSettings.note.standalone",
+                                    "保存后将直接同步到 %@ 的配置文件，并在首次修改时自动创建 .cartridgebay.bak 备份。",
+                                    target.displayName
+                                ),
+                                systemImage: "info.circle"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        } else {
+                            Label(
+                                CartridgeBayL10n.tr(
+                                    "coreSettings.note.manual",
+                                    "当前模拟器暂不支持自动写入画质配置，设置将保存在 CartridgeBay 中供参考。"
+                                ),
+                                systemImage: "exclamationmark.triangle"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        }
+                    }
+                }
+                .formStyle(.grouped)
+                .onChange(of: perGameScope) { _, isPerGame in
+                    if isPerGame, let existing = viewModel.coreOverrideStore.gameOverrides[game.id] {
+                        draftProfile = existing
+                    } else if !isPerGame, let existing = viewModel.coreOverrideStore.coreOverrides[target.id] {
+                        draftProfile = existing
+                    }
+                }
+
+                Divider()
+
+                HStack {
+                    if viewModel.hasCustomGraphicsOverride(for: game, target: target) {
+                        Button(CartridgeBayL10n.tr("coreSettings.resetToGlobal", "恢复全局默认")) {
+                            viewModel.clearCoreOverride(target: target, game: game, perGameScope: perGameScope)
+                            dismiss()
+                        }
+                    }
+
+                    Spacer()
+
+                    Button(CartridgeBayL10n.tr("common.cancel", "取消")) {
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+
+                    Button(CartridgeBayL10n.tr("coreSettings.saveAndApply", "保存并应用")) {
+                        viewModel.applyCoreOverride(
+                            profile: draftProfile,
+                            target: target,
+                            game: game,
+                            perGameScope: perGameScope
+                        )
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+            }
+        }
+        .frame(width: 560, height: 500)
     }
 }

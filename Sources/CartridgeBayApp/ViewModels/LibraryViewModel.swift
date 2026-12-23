@@ -201,6 +201,8 @@ final class LibraryViewModel {
     @ObservationIgnored
     private var batchInstallTask: Task<Void, Never>?
     var emulatorPresetProfile: EmulatorPresetProfile
+    var coreOverrideStore: EmulatorCoreOverrideStore
+    var coreSettingsGame: GameEntry?
     var configSyncRevision: Int = 0
     var biosAuditRevision: Int = 0
     var downloadingCoreFilename: String?
@@ -289,6 +291,7 @@ final class LibraryViewModel {
         )
         self.scraperConfig = ScraperConfiguration.load()
         self.emulatorPresetProfile = EmulatorPresetProfile.load()
+        self.coreOverrideStore = EmulatorCoreOverrideStore.load()
 
         if defaults.object(forKey: DefaultsKey.autoCheckUpdates) == nil {
             self.autoCheckAppUpdates = true
@@ -309,6 +312,7 @@ final class LibraryViewModel {
                 && !self.isImportSheetPresented
                 && !self.isDeleteConfirmPresented
                 && self.editingGame == nil
+                && self.coreSettingsGame == nil
                 && !self.isScrapeSheetPresented
                 && !self.isEmulatorManagerPresented
                 && !self.isSaveManagerPresented
@@ -642,13 +646,28 @@ final class LibraryViewModel {
     }
 
     private func executeLaunch(game: GameEntry, command: LaunchCommand) {
+        var finalCommand = command
         if command.executableURL.path.lowercased().contains("retroarch") {
-            EmulatorConfigSyncService().syncRetroArchLanguage()
+            let syncService = EmulatorConfigSyncService()
+            syncService.syncRetroArchLanguage()
+            if let target = activeCoreTarget(for: game),
+               let overrideURL = syncService.existingRetroArchOverrideURL(for: target, gameID: game.id),
+               !command.arguments.contains("--appendconfig") {
+                var args = command.arguments
+                args.insert(contentsOf: ["--appendconfig", overrideURL.path], at: 0)
+                finalCommand = LaunchCommand(
+                    executableURL: command.executableURL,
+                    arguments: args,
+                    workingDirectoryURL: command.workingDirectoryURL,
+                    emulatorLabel: command.emulatorLabel,
+                    fallbackFromLabel: command.fallbackFromLabel
+                )
+            }
         }
         do {
             try launchService.launch(
                 game: game,
-                command: command,
+                command: finalCommand,
                 onSessionEnded: { [weak self] endedGame, elapsed in
                     self?.recordPlaySession(for: endedGame, duration: elapsed)
                 },
@@ -1331,6 +1350,134 @@ final class LibraryViewModel {
         } else {
             statusMessage = CartridgeBayL10n.tr("status.configNoBackup", "没有找到可恢复的 .cartridgebay.bak 备份文件")
         }
+    }
+
+    // MARK: - Per-Core & Per-Game Graphics Overrides
+
+    func activeCoreTarget(for game: GameEntry) -> EmulatorCoreTarget? {
+        guard let system = system(named: game.systemName),
+              let command = system.defaultCommand(preferredLabel: game.altEmulator) else {
+            return nil
+        }
+        return EmulatorCoreTarget.resolve(from: command)
+    }
+
+    func effectiveGraphicsProfile(for game: GameEntry, target: EmulatorCoreTarget) -> EmulatorPresetProfile {
+        coreOverrideStore.effectiveProfile(
+            for: target,
+            gameID: game.id,
+            globalProfile: emulatorPresetProfile
+        )
+    }
+
+    func hasCustomGraphicsOverride(for game: GameEntry, target: EmulatorCoreTarget) -> Bool {
+        coreOverrideStore.hasOverride(for: target, gameID: game.id)
+    }
+
+    func applyCoreOverride(
+        profile: EmulatorPresetProfile,
+        target: EmulatorCoreTarget,
+        game: GameEntry?,
+        perGameScope: Bool
+    ) {
+        let syncService = EmulatorConfigSyncService()
+        if target.isRetroArchCore {
+            let key = (perGameScope && game != nil) ? "game:\(game!.id)" : target.id
+            do {
+                _ = try syncService.writeRetroArchOverride(profile: profile, forKey: key)
+                if perGameScope, let game {
+                    coreOverrideStore.gameOverrides[game.id] = profile
+                } else {
+                    coreOverrideStore.coreOverrides[target.id] = profile
+                }
+                try? coreOverrideStore.save()
+                configSyncRevision += 1
+                statusMessage = CartridgeBayL10n.fmt(
+                    "status.coreOverrideSaved",
+                    "已保存「%@」的专属画质设置，下次启动自动生效",
+                    perGameScope ? (game?.name ?? target.displayName) : target.displayName
+                )
+            } catch {
+                alertMessage = CartridgeBayL10n.fmt(
+                    "alert.coreOverrideFailed",
+                    "保存核心配置失败：%@",
+                    error.localizedDescription
+                )
+            }
+        } else {
+            coreOverrideStore.coreOverrides[target.id] = profile
+            try? coreOverrideStore.save()
+            if EmulatorConfigSyncService.supportedEmulatorIDs.contains(target.emulatorID) {
+                let outcome = syncService.apply(profile: profile, emulatorIDs: [target.emulatorID])
+                configSyncRevision += 1
+                if outcome.failures.isEmpty {
+                    statusMessage = CartridgeBayL10n.fmt(
+                        "status.coreOverrideSynced",
+                        "已将画质设置同步到 %@ 配置文件",
+                        target.displayName
+                    )
+                } else {
+                    alertMessage = CartridgeBayL10n.fmt(
+                        "alert.configSyncPartialFail",
+                        "部分配置写入失败：\n%@",
+                        outcome.failures.joined(separator: "\n")
+                    )
+                }
+            } else {
+                configSyncRevision += 1
+                statusMessage = CartridgeBayL10n.fmt(
+                    "status.coreOverrideSaved",
+                    "已保存「%@」的专属画质设置，下次启动自动生效",
+                    target.displayName
+                )
+            }
+        }
+    }
+
+    func clearCoreOverride(target: EmulatorCoreTarget, game: GameEntry?, perGameScope: Bool) {
+        let syncService = EmulatorConfigSyncService()
+        if target.isRetroArchCore {
+            if perGameScope, let game {
+                coreOverrideStore.gameOverrides.removeValue(forKey: game.id)
+                syncService.removeRetroArchOverride(forKey: "game:\(game.id)")
+            } else {
+                coreOverrideStore.coreOverrides.removeValue(forKey: target.id)
+                syncService.removeRetroArchOverride(forKey: target.id)
+            }
+        } else {
+            coreOverrideStore.coreOverrides.removeValue(forKey: target.id)
+            if EmulatorConfigSyncService.supportedEmulatorIDs.contains(target.emulatorID) {
+                _ = syncService.apply(profile: emulatorPresetProfile, emulatorIDs: [target.emulatorID])
+            }
+        }
+        try? coreOverrideStore.save()
+        configSyncRevision += 1
+        statusMessage = CartridgeBayL10n.fmt(
+            "status.coreOverrideCleared",
+            "已恢复「%@」为全局默认画质设置",
+            target.displayName
+        )
+    }
+
+    func clearOverrideByKey(_ key: String, isGameOverride: Bool) {
+        let syncService = EmulatorConfigSyncService()
+        if isGameOverride {
+            coreOverrideStore.gameOverrides.removeValue(forKey: key)
+            syncService.removeRetroArchOverride(forKey: "game:\(key)")
+        } else {
+            coreOverrideStore.coreOverrides.removeValue(forKey: key)
+            if key.hasPrefix("core:") {
+                syncService.removeRetroArchOverride(forKey: key)
+            } else if key.hasPrefix("emulator:") {
+                let emulatorID = String(key.dropFirst("emulator:".count))
+                if EmulatorConfigSyncService.supportedEmulatorIDs.contains(emulatorID) {
+                    _ = syncService.apply(profile: emulatorPresetProfile, emulatorIDs: [emulatorID])
+                }
+            }
+        }
+        try? coreOverrideStore.save()
+        configSyncRevision += 1
+        statusMessage = CartridgeBayL10n.tr("status.overrideResetGlobal", "已恢复为全局默认画质设置")
     }
 
     // MARK: - Core & BIOS Audit

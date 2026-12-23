@@ -14,6 +14,11 @@ struct SettingsView: View {
                     Label(CartridgeBayL10n.tr("settings.tab.general", "通用与路径"), systemImage: "folder.badge.gearshape")
                 }
 
+            GraphicsSettingsTab(viewModel: viewModel)
+                .tabItem {
+                    Label(CartridgeBayL10n.tr("settings.tab.graphics", "画质与显示"), systemImage: "sparkles.tv")
+                }
+
             EmulatorsSettingsTab(viewModel: viewModel)
                 .tabItem {
                     Label(CartridgeBayL10n.tr("settings.tab.emulators", "模拟器检测"), systemImage: "cpu")
@@ -24,7 +29,7 @@ struct SettingsView: View {
                     Label(CartridgeBayL10n.tr("settings.tab.scraper", "刮削器"), systemImage: "sparkles")
                 }
         }
-        .frame(width: 620, height: 500)
+        .frame(width: 680, height: 540)
     }
 }
 
@@ -203,6 +208,178 @@ private struct GeneralSettingsTab: View {
             panel.treatsFilePackagesAsDirectories = false
         }
         return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+private struct GraphicsSettingsTab: View {
+    @Bindable var viewModel: LibraryViewModel
+    @State private var draftProfile: EmulatorPresetProfile
+    @State private var selectedEmulatorIDs: Set<String>
+
+    init(viewModel: LibraryViewModel) {
+        self.viewModel = viewModel
+        _draftProfile = State(initialValue: viewModel.emulatorPresetProfile)
+        _selectedEmulatorIDs = State(initialValue: Set(EmulatorConfigSyncService.supportedEmulatorIDs))
+    }
+
+    var body: some View {
+        let _ = viewModel.localizationRevision
+        let _ = viewModel.configSyncRevision
+        let plans = viewModel.buildConfigSyncPlans(
+            profile: draftProfile,
+            emulatorIDs: Array(selectedEmulatorIDs)
+        )
+        let hasAnyBackup = plans.contains(where: \.hasBackup)
+        let supportedDescriptors = EmulatorCatalog.all.filter {
+            EmulatorConfigSyncService.supportedEmulatorIDs.contains($0.id)
+        }
+        let coreOverrides = viewModel.coreOverrideStore.coreOverrides.sorted { $0.key < $1.key }
+        let gameOverrides = viewModel.coreOverrideStore.gameOverrides.sorted { $0.key < $1.key }
+
+        Form {
+            Section(CartridgeBayL10n.tr("settings.graphics.quickTiers", "快捷画质预设（一键套用）")) {
+                HStack(spacing: 10) {
+                    ForEach(GraphicsQualityTier.allCases) { tier in
+                        let isSelected = draftProfile.matchingTier == tier
+                        Button {
+                            draftProfile = tier.profile
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: tier.systemImage)
+                                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                    Text(tier.title)
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                }
+                                Text(tier.subtitle)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(
+                                isSelected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Section(CartridgeBayL10n.tr("settings.graphics.details", "全局画质与输入参数")) {
+                Toggle(CartridgeBayL10n.tr("preset.fullscreen", "启动即全屏"), isOn: $draftProfile.launchFullscreen)
+                Picker(CartridgeBayL10n.tr("preset.resolution", "内渲染分辨率"), selection: $draftProfile.internalResolutionScale) {
+                    ForEach(ResolutionScalePreset.allCases) { scale in
+                        Text(scale.title).tag(scale)
+                    }
+                }
+                Picker(CartridgeBayL10n.tr("preset.aspect", "画面比例"), selection: $draftProfile.aspectRatio) {
+                    ForEach(AspectRatioPreset.allCases) { ratio in
+                        Text(ratio.title).tag(ratio)
+                    }
+                }
+                Toggle(CartridgeBayL10n.tr("preset.integerScaling", "整数像素缩放（2D 像素更锐利）"), isOn: $draftProfile.integerScaling)
+                Toggle(CartridgeBayL10n.tr("preset.vsync", "开启垂直同步 (VSync)"), isOn: $draftProfile.vsyncEnabled)
+                Toggle(CartridgeBayL10n.tr("preset.controllerAuto", "自动配置手柄 (SDL2)"), isOn: $draftProfile.controllerAutoConfig)
+            }
+
+            Section(CartridgeBayL10n.tr("settings.graphics.targets", "同步目标模拟器（首次写入自动备份 .cartridgebay.bak）")) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 6) {
+                    ForEach(supportedDescriptors) { descriptor in
+                        let isSelected = selectedEmulatorIDs.contains(descriptor.id)
+                        Toggle(descriptor.displayName, isOn: Binding(
+                            get: { isSelected },
+                            set: { enabled in
+                                if enabled {
+                                    selectedEmulatorIDs.insert(descriptor.id)
+                                } else {
+                                    selectedEmulatorIDs.remove(descriptor.id)
+                                }
+                            }
+                        ))
+                    }
+                }
+
+                HStack {
+                    Button(CartridgeBayL10n.tr("preset.restoreBackup", "恢复备份")) {
+                        viewModel.restoreEmulatorBackups(for: Array(selectedEmulatorIDs))
+                    }
+                    .disabled(!hasAnyBackup)
+
+                    Spacer()
+
+                    Button(CartridgeBayL10n.tr("settings.graphics.applyAll", "保存并同步到所选模拟器")) {
+                        viewModel.applyEmulatorPresets(
+                            profile: draftProfile,
+                            emulatorIDs: Array(selectedEmulatorIDs)
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(selectedEmulatorIDs.isEmpty)
+                }
+            }
+
+            if !coreOverrides.isEmpty || !gameOverrides.isEmpty {
+                Section(CartridgeBayL10n.tr("settings.graphics.overrides", "已保存的单核心 / 单游戏专属画质覆盖")) {
+                    ForEach(coreOverrides, id: \.key) { item in
+                        overrideRow(
+                            title: formatOverrideKey(item.key),
+                            profile: item.value,
+                            onReset: { viewModel.clearOverrideByKey(item.key, isGameOverride: false) }
+                        )
+                    }
+                    ForEach(gameOverrides, id: \.key) { item in
+                        overrideRow(
+                            title: CartridgeBayL10n.fmt("settings.graphics.gameOverrideLabel", "单游戏：%@", item.key),
+                            profile: item.value,
+                            onReset: { viewModel.clearOverrideByKey(item.key, isGameOverride: true) }
+                        )
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: viewModel.emulatorPresetProfile) { _, updated in
+            draftProfile = updated
+        }
+    }
+
+    private func overrideRow(title: String, profile: EmulatorPresetProfile, onReset: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.callout.weight(.medium))
+                Text("\(profile.internalResolutionScale.title) · \(profile.aspectRatio.title)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(CartridgeBayL10n.tr("settings.graphics.resetOverride", "恢复全局")) {
+                onReset()
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func formatOverrideKey(_ key: String) -> String {
+        if key.hasPrefix("core:") {
+            let coreName = String(key.dropFirst("core:".count))
+            return CartridgeBayL10n.fmt("settings.graphics.coreOverrideLabel", "RetroArch 核心：%@", coreName)
+        }
+        if key.hasPrefix("emulator:") {
+            let emuID = String(key.dropFirst("emulator:".count))
+            let display = EmulatorCatalog.descriptor(id: emuID)?.displayName ?? emuID
+            return CartridgeBayL10n.fmt("settings.graphics.emulatorOverrideLabel", "独立模拟器：%@", display)
+        }
+        return key
     }
 }
 

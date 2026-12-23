@@ -116,4 +116,47 @@ final class EmulatorConfigSyncTests: XCTestCase {
         let retroRestored = try String(contentsOf: retroCfgURL, encoding: .utf8)
         XCTAssertEqual(retroRestored, initialRetroCfg)
     }
+
+    func testGraphicsQualityTiersAndCoreOverridesResolution() throws {
+        XCTAssertEqual(GraphicsQualityTier.retroOriginal.profile.matchingTier, .retroOriginal)
+        XCTAssertEqual(GraphicsQualityTier.balancedHD.profile.matchingTier, .balancedHD)
+        XCTAssertEqual(GraphicsQualityTier.ultra4K.profile.matchingTier, .ultra4K)
+
+        let raCommand = EmulatorCommand(
+            label: "mGBA",
+            template: "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mgba_libretro.dylib %ROM%"
+        )
+        let raTarget = EmulatorCoreTarget.resolve(from: raCommand)
+        XCTAssertEqual(raTarget.id, "core:mgba")
+        XCTAssertEqual(raTarget.emulatorID, "retroarch")
+        XCTAssertTrue(raTarget.isRetroArchCore)
+        XCTAssertTrue(raTarget.supportsConfigSync)
+
+        let duckCommand = EmulatorCommand(
+            label: "DuckStation (Standalone)",
+            template: "%EMULATOR_DUCKSTATION% -batch %ROM%"
+        )
+        let duckTarget = EmulatorCoreTarget.resolve(from: duckCommand)
+        XCTAssertEqual(duckTarget.id, "emulator:duckstation")
+        XCTAssertEqual(duckTarget.emulatorID, "duckstation")
+        XCTAssertFalse(duckTarget.isRetroArchCore)
+        XCTAssertTrue(duckTarget.supportsConfigSync)
+
+        let fm = FileManager.default
+        let fakeHome = fm.temporaryDirectory.appendingPathComponent("CartridgeBayOverrideTest-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: fakeHome, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: fakeHome) }
+
+        let service = EmulatorConfigSyncService(homeDirectory: fakeHome, fileManager: fm)
+        XCTAssertNil(service.existingRetroArchOverrideURL(for: raTarget, gameID: "gba::mario.gba"))
+
+        let coreURL = try service.writeRetroArchOverride(profile: GraphicsQualityTier.retroOriginal.profile, forKey: raTarget.id)
+        XCTAssertEqual(service.existingRetroArchOverrideURL(for: raTarget, gameID: "gba::mario.gba"), coreURL)
+
+        let gameURL = try service.writeRetroArchOverride(profile: GraphicsQualityTier.ultra4K.profile, forKey: "game:gba::mario.gba")
+        XCTAssertEqual(service.existingRetroArchOverrideURL(for: raTarget, gameID: "gba::mario.gba"), gameURL)
+
+        service.removeRetroArchOverride(forKey: "game:gba::mario.gba")
+        XCTAssertEqual(service.existingRetroArchOverrideURL(for: raTarget, gameID: "gba::mario.gba"), coreURL)
+    }
 }

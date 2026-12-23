@@ -5,34 +5,61 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
     public static let platformIDMap: [String: Int] = [
         "nes": 18,
         "famicom": 18,
+        "fds": 51,
         "snes": 19,
         "sfc": 19,
         "n64": 4,
         "gc": 21,
+        "gamecube": 21,
         "wii": 5,
         "wiiu": 41,
+        "virtualboy": 87,
         "gb": 33,
         "gbc": 22,
         "gba": 24,
         "nds": 20,
+        "n3ds": 37,
         "3ds": 37,
         "psx": 7,
+        "ps1": 7,
         "ps2": 8,
         "ps3": 9,
         "psp": 38,
         "psvita": 46,
+        "vita": 46,
         "xbox": 11,
         "megadrive": 29,
         "genesis": 29,
+        "segacd": 78,
+        "megacd": 78,
+        "sega32x": 30,
         "mastersystem": 64,
         "gamegear": 35,
         "saturn": 32,
         "dreamcast": 23,
+        "naomi": 52,
         "arcade": 52,
         "fbneo": 52,
+        "cps": 52,
+        "cps1": 52,
+        "cps2": 52,
+        "cps3": 52,
         "mame": 52,
         "neogeo": 80,
-        "pcengine": 86
+        "neogeocd": 136,
+        "ngp": 119,
+        "ngpc": 120,
+        "wonderswan": 57,
+        "wonderswancolor": 123,
+        "pcengine": 86,
+        "tg16": 86,
+        "pcenginecd": 150,
+        "tg-cd": 150,
+        "atari2600": 59,
+        "atari7800": 60,
+        "atarilynx": 61,
+        "msx": 27,
+        "msx2": 53
     ]
 
     private actor TokenCache {
@@ -97,7 +124,9 @@ public struct IGDBScraperProvider: MetadataScraperProvider {
             )
         }
 
-        let cleanedTitle = ROMTitleCleaner.cleanTitle(from: game.name)
+        let explicitScrapeTitle = game.scrapeTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let primarySource = explicitScrapeTitle.isEmpty ? game.name : explicitScrapeTitle
+        let cleanedTitle = ROMTitleCleaner.cleanTitle(from: primarySource)
         let searchQuery = cleanedTitle.isEmpty ? ROMTitleCleaner.cleanTitle(from: game.romURL.lastPathComponent) : cleanedTitle
         guard !searchQuery.isEmpty else {
             throw ScraperError.notFound(game.name)

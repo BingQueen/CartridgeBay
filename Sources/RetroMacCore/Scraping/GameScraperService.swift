@@ -4,17 +4,24 @@ import Foundation
 public struct GameScraperService {
     private let transport: HTTPTransport
     private let fileManager: FileManager
+    private let datMatcher: LibretroDATMatcher
 
     public init(
         transport: HTTPTransport = URLSessionHTTPTransport(),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        datMatcher: LibretroDATMatcher? = nil
     ) {
         self.transport = transport
         self.fileManager = fileManager
+        self.datMatcher = datMatcher ?? LibretroDATMatcher(transport: transport, fileManager: fileManager)
     }
 
     public func makeProvider(for kind: ScraperProviderKind) -> MetadataScraperProvider {
         switch kind {
+        case .libretroThumbnails:
+            return LibretroThumbnailScraperProvider(transport: transport, datMatcher: datMatcher)
+        case .steamGridDB:
+            return SteamGridDBScraperProvider(transport: transport)
         case .igdb:
             return IGDBScraperProvider(transport: transport)
         case .screenScraper:
@@ -35,8 +42,22 @@ public struct GameScraperService {
             throw ScraperError.writeLockedByESDE
         }
 
-        let provider = providerOverride ?? makeProvider(for: config.provider)
-        let scraped = try await provider.scrape(game: game, config: config)
+        // Resolve canonical No-Intro / Redump title via CRC32 DAT lookup when scrapeTitle is unset.
+        var workingGame = game
+        let hadExplicitScrapeTitle = !(game.scrapeTitle?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        var resolvedDATTitle: String?
+        if !hadExplicitScrapeTitle && fileManager.fileExists(atPath: game.romURL.path) {
+            if let canonical = await datMatcher.lookupCanonicalTitle(for: game), !canonical.isEmpty {
+                workingGame.scrapeTitle = canonical
+                resolvedDATTitle = canonical
+            }
+        }
+
+        let scraped = try await scrapeWithCascade(
+            game: workingGame,
+            config: config,
+            providerOverride: providerOverride
+        )
 
         guard !writeLockState.isESDERunning else {
             throw ScraperError.writeLockedByESDE
@@ -78,13 +99,19 @@ public struct GameScraperService {
             }
         }
 
-        // Build lossless metadata update respecting overwriteExistingMetadata.
+        // Build lossless metadata update respecting overwriteExistingMetadata and decoupled scrapeTitle.
         let defaultStem = game.romURL.deletingPathExtension().lastPathComponent
         let hasCustomName = !game.name.isEmpty && game.name != defaultStem
+        let hasLocalizedLocalName = game.name.unicodeScalars.contains { !$0.isASCII }
 
         var update = GameMetadataUpdate()
-        if let scrapedName = scraped.name, !scrapedName.isEmpty,
-           (config.overwriteExistingMetadata || !hasCustomName) {
+        if let resolvedDATTitle {
+            update.scrapeTitle = resolvedDATTitle
+        }
+        // When the user explicitly decoupled `scrapeTitle` from the display `name`, preserve `name`.
+        // Also preserve localized display names (e.g. Chinese ROM names) unless overwriteExistingMetadata is on.
+        let shouldPreserveDisplayName = hadExplicitScrapeTitle || (!config.overwriteExistingMetadata && (hasCustomName || (resolvedDATTitle != nil && hasLocalizedLocalName)))
+        if let scrapedName = scraped.name, !scrapedName.isEmpty, !shouldPreserveDisplayName {
             update.name = scrapedName
         }
         if let desc = scraped.description, !desc.isEmpty,
@@ -128,6 +155,7 @@ public struct GameScraperService {
         var updatedGame = game
         updatedGame.media = updatedMedia
         if let name = update.name { updatedGame.name = name }
+        if let scrapeTitle = update.scrapeTitle { updatedGame.scrapeTitle = scrapeTitle }
         if let desc = update.description { updatedGame.description = desc }
         if let genre = update.genre { updatedGame.genre = genre }
         if let developer = update.developer { updatedGame.developer = developer }
@@ -136,6 +164,45 @@ public struct GameScraperService {
         if let rating = update.rating { updatedGame.rating = rating }
         if let releaseDate = update.releaseDate { updatedGame.releaseDate = releaseDate }
         return updatedGame
+    }
+
+    private func scrapeWithCascade(
+        game: GameEntry,
+        config: ScraperConfiguration,
+        providerOverride: MetadataScraperProvider?
+    ) async throws -> ScrapedGameResult {
+        if let providerOverride {
+            return try await providerOverride.scrape(game: game, config: config)
+        }
+
+        var orderedKinds: [ScraperProviderKind] = [config.provider]
+        if config.enableMultiSourceFallback {
+            let fallbackOrder: [ScraperProviderKind] = [.libretroThumbnails, .steamGridDB, .igdb, .screenScraper]
+            for kind in fallbackOrder where kind != config.provider && config.hasCredentials(for: kind) {
+                orderedKinds.append(kind)
+            }
+        }
+
+        var lastError: Error?
+        for kind in orderedKinds {
+            let provider = makeProvider(for: kind)
+            do {
+                return try await provider.scrape(game: game, config: config)
+            } catch let error as ScraperError {
+                switch error {
+                case .notFound, .unsupportedSystem, .httpError:
+                    lastError = error
+                    continue
+                default:
+                    throw error
+                }
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+
+        throw lastError ?? ScraperError.notFound(game.scrapeTitle ?? game.name)
     }
 
     private func downloadImage(from url: URL) async -> (Data, String)? {

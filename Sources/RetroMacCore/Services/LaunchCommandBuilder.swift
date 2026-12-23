@@ -166,9 +166,20 @@ public struct LaunchCommandBuilder {
         var resolvedTokens: [String] = []
         var firstExecutableURL: URL?
 
-        let romPath = game.romURL.path
-        let romDir = game.romURL.deletingLastPathComponent().path
-        let romFilename = game.romURL.lastPathComponent
+        // For installed PS3 PSN `.pkg` games linked as `<Game>.ps3` -> `.../USRDIR/EBOOT.BIN`,
+        // pass the resolved `EBOOT.BIN` path directly so RPCS3 boots the game reliably.
+        var launchROMURL = game.romURL
+        if launchROMURL.pathExtension.lowercased() == "ps3",
+           let values = try? launchROMURL.resourceValues(forKeys: [.isSymbolicLinkKey]),
+           values.isSymbolicLink == true {
+            let resolved = launchROMURL.resolvingSymlinksInPath()
+            if resolved.lastPathComponent.uppercased() == "EBOOT.BIN" {
+                launchROMURL = resolved
+            }
+        }
+        let romPath = launchROMURL.path
+        let romDir = launchROMURL.deletingLastPathComponent().path
+        let romFilename = launchROMURL.lastPathComponent
         let baseName = game.romURL.deletingPathExtension().lastPathComponent
         let fileInDir = game.relativePath
 

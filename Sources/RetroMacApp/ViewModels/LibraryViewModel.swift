@@ -171,6 +171,14 @@ final class LibraryViewModel {
 
     // V2: Metadata editor sheet
     var editingGame: GameEntry?
+    var editorPromptBanner: String?
+
+    // Single & batch game deletion state
+    var isMultiSelectMode: Bool = false
+    var multiSelectedGameIDs: Set<String> = []
+    var pendingDeleteGames: [GameEntry] = []
+    var isDeleteConfirmPresented: Bool = false
+    var deleteMediaWithROM: Bool = true
 
     // V2: Scraper progress state
     var isScrapeSheetPresented: Bool = false
@@ -196,6 +204,14 @@ final class LibraryViewModel {
     var configSyncRevision: Int = 0
     var biosAuditRevision: Int = 0
     var downloadingCoreFilename: String?
+    var isBatchDownloadingCores: Bool = false
+    var batchCoreDownloadProgressText: String?
+    @ObservationIgnored
+    private var batchCoreDownloadTask: Task<Void, Never>?
+    var isDownloadingRetroArchAssets: Bool = false
+    var retroArchAssetsProgressText: String?
+    @ObservationIgnored
+    private var retroArchAssetsTask: Task<Void, Never>?
 
     // V4: Keyboard / gamepad navigation, app updates & save cloud sync
     var coverGridColumnCount: Int = 4
@@ -291,6 +307,7 @@ final class LibraryViewModel {
                 && !self.launchService.isLaunchingOrRunning
                 && !self.isSetupWizardPresented
                 && !self.isImportSheetPresented
+                && !self.isDeleteConfirmPresented
                 && self.editingGame == nil
                 && !self.isScrapeSheetPresented
                 && !self.isEmulatorManagerPresented
@@ -527,6 +544,82 @@ final class LibraryViewModel {
         }
 
         let builder = makeLaunchCommandBuilder()
+        if let preferred = system.defaultCommand(preferredLabel: game.altEmulator) {
+            do {
+                let command = try builder.build(
+                    for: game,
+                    system: system,
+                    findRules: findRules,
+                    paths: paths,
+                    commandOverride: preferred
+                )
+                executeLaunch(game: game, command: command)
+                return
+            } catch LaunchCommandError.coreNotFound(let placeholder, let coreName, _)
+                where placeholder.uppercased().contains("RETROARCH")
+                    && RetroArchCoreDownloader.isValidCoreFilename(coreName) {
+                autoDownloadCoreAndLaunch(
+                    coreFilename: coreName,
+                    preferred: preferred,
+                    game: game,
+                    system: system
+                )
+                return
+            } catch {
+                // Fall through to normal fallback resolution below.
+            }
+        }
+
+        launchWithFallback(game: game, system: system, builder: builder)
+    }
+
+    private func autoDownloadCoreAndLaunch(
+        coreFilename: String,
+        preferred: EmulatorCommand,
+        game: GameEntry,
+        system: GameSystem
+    ) {
+        guard downloadingCoreFilename == nil, !isBatchDownloadingCores else {
+            statusMessage = RetroMacL10n.fmt("status.coreDownloadingWait", "正在下载核心 %@，请稍候…", coreFilename)
+            return
+        }
+
+        let targetDir = makeBIOSAuditService()
+            .retroArchCoreDirectories(findRules: findRules)
+            .first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/RetroArch/cores", isDirectory: true)
+
+        downloadingCoreFilename = coreFilename
+        statusMessage = RetroMacL10n.fmt("status.coreAutoDownloading", "缺少 RetroArch 核心 %@，正在自动下载并启动…", coreFilename)
+
+        Task {
+            defer { downloadingCoreFilename = nil }
+            let builder = makeLaunchCommandBuilder()
+            do {
+                try await RetroArchCoreDownloader().download(coreFilename: coreFilename, into: targetDir)
+                biosAuditRevision += 1
+                statusMessage = RetroMacL10n.fmt("status.coreDownloadedLaunching", "已下载核心 %@，正在使用 RetroArch 启动…", coreFilename)
+                let command = try builder.build(
+                    for: game,
+                    system: system,
+                    findRules: findRules,
+                    paths: paths,
+                    commandOverride: preferred
+                )
+                executeLaunch(game: game, command: command)
+            } catch {
+                // If online core download fails, gracefully try alternative emulators before showing error.
+                launchWithFallback(game: game, system: system, builder: builder)
+            }
+        }
+    }
+
+    private func launchWithFallback(
+        game: GameEntry,
+        system: GameSystem,
+        builder: LaunchCommandBuilder
+    ) {
         do {
             let command = try builder.build(
                 for: game,
@@ -542,6 +635,17 @@ final class LibraryViewModel {
                     command.emulatorLabel
                 )
             }
+            executeLaunch(game: game, command: command)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    private func executeLaunch(game: GameEntry, command: LaunchCommand) {
+        if command.executableURL.path.lowercased().contains("retroarch") {
+            EmulatorConfigSyncService().syncRetroArchLanguage()
+        }
+        do {
             try launchService.launch(
                 game: game,
                 command: command,
@@ -622,6 +726,10 @@ final class LibraryViewModel {
         applyMetadataUpdate(update, to: game) { entry in
             if let name = update.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 entry.name = name
+            }
+            if let scrapeTitle = update.scrapeTitle {
+                let trimmed = scrapeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                entry.scrapeTitle = trimmed.isEmpty ? nil : trimmed
             }
             if let desc = update.description {
                 let trimmed = desc.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -725,6 +833,13 @@ final class LibraryViewModel {
         let extraAppDirs = makeLaunchCommandBuilder().additionalAppDirectories
         let packageURLs = items.filter { $0.installablePackageKind != nil }.map(\.primaryURL)
         let romItems = items.filter { $0.installablePackageKind == nil }
+        let threeDSROMDir = activeSystems.first {
+            let key = $0.name.lowercased()
+            return key == "n3ds" || key == "3ds"
+        }?.romDirectory ?? paths.romsDirectory.appendingPathComponent("n3ds", isDirectory: true)
+        let ps3ROMDir = activeSystems.first {
+            $0.name.lowercased() == "ps3"
+        }?.romDirectory ?? paths.romsDirectory.appendingPathComponent("ps3", isDirectory: true)
 
         let (result, packageOutcome) = await Task.detached(priority: .userInitiated) {
             let romResult = romItems.isEmpty
@@ -737,7 +852,12 @@ final class LibraryViewModel {
                 )
             let pkgResult = packageURLs.isEmpty
                 ? PackageInstallOutcome()
-                : PackageInstallService(additionalAppDirectories: extraAppDirs).install(files: packageURLs, findRules: activeFindRules)
+                : PackageInstallService(additionalAppDirectories: extraAppDirs).install(
+                    files: packageURLs,
+                    findRules: activeFindRules,
+                    threeDSROMDirectory: threeDSROMDir,
+                    ps3ROMDirectory: ps3ROMDir
+                )
             return (romResult, pkgResult)
         }.value
 
@@ -745,6 +865,7 @@ final class LibraryViewModel {
         isImportSheetPresented = false
         pendingImportItems = []
 
+        let previousGameIDs = Set(games.map(\.id))
         await loadLibrary()
 
         let totalImported = result.importedCount + packageOutcome.installedFiles.count
@@ -777,6 +898,78 @@ final class LibraryViewModel {
                 firstErrors
             )
         }
+
+        if (!romItems.isEmpty || !packageOutcome.installedFiles.isEmpty),
+           scraperConfig.autoScrapeAfterImport,
+           !isESDERunning,
+           !isDemoMode,
+           scraperConfig.hasActiveCredentials {
+            let newlyImported = games.filter { !previousGameIDs.contains($0.id) && $0.media.coverURL == nil }
+            if !newlyImported.isEmpty {
+                autoScrapeImportedGames(newlyImported)
+            }
+        }
+    }
+
+    private func autoScrapeImportedGames(_ targets: [GameEntry]) {
+        guard !targets.isEmpty, !isScraping else { return }
+
+        isScraping = true
+        scrapeProgressCurrent = 0
+        scrapeProgressTotal = targets.count
+        scrapeCurrentGameName = targets.first?.name ?? ""
+        scrapeCurrentGameID = targets.first?.id
+        scrapeLog = []
+
+        let activePaths = paths
+        let activeConfig = scraperConfig
+        let lockState = processMonitor.writeLockState
+        let service = GameScraperService()
+
+        scrapeTask = Task {
+            var successCount = 0
+            for (index, target) in targets.enumerated() {
+                if Task.isCancelled || lockState.isESDERunning {
+                    break
+                }
+                self.scrapeCurrentGameName = target.name
+                self.scrapeCurrentGameID = target.id
+                self.statusMessage = RetroMacL10n.fmt(
+                    "status.autoScrapingImported",
+                    "正在后台自动匹配刮削封面（%d/%d）：%@",
+                    index + 1,
+                    targets.count,
+                    target.name
+                )
+
+                if let updated = try? await service.scrapeAndSave(
+                    game: target,
+                    paths: activePaths,
+                    config: activeConfig,
+                    writeLockState: lockState
+                ) {
+                    Self.invalidateCache(for: target.media)
+                    Self.invalidateCache(for: updated.media)
+                    if let idx = self.games.firstIndex(where: { $0.id == updated.id }) {
+                        self.games[idx] = updated
+                    }
+                    successCount += 1
+                }
+                self.scrapeProgressCurrent = index + 1
+            }
+
+            self.isScraping = false
+            self.scrapeCurrentGameID = nil
+            self.scrapeTask = nil
+            if successCount > 0 {
+                self.statusMessage = RetroMacL10n.fmt(
+                    "status.autoScrapeDone",
+                    "后台自动匹配刮削完成：成功 %d / %d 款",
+                    successCount,
+                    targets.count
+                )
+            }
+        }
     }
 
     // MARK: - V2: Scraper Actions
@@ -798,7 +991,9 @@ final class LibraryViewModel {
     func scrapeMissingCoversInCurrentView() {
         let targets = filteredGames.filter { $0.media.coverURL == nil }
         if targets.isEmpty {
-            statusMessage = RetroMacL10n.tr("status.allHaveCovers", "当前视图中的游戏均已有封面")
+            let msg = RetroMacL10n.tr("alert.allHaveCovers", "当前列表中的所有游戏均已有封面，无需重复刮削。")
+            statusMessage = msg
+            alertMessage = msg
             return
         }
         scrapeGames(targets)
@@ -837,8 +1032,10 @@ final class LibraryViewModel {
         let service = GameScraperService()
 
         scrapeTask = Task {
+            let isSingleScrape = targets.count == 1
             var successCount = 0
             var failCount = 0
+            var singleFailureReason: String?
 
             for (index, target) in targets.enumerated() {
                 if Task.isCancelled {
@@ -866,16 +1063,30 @@ final class LibraryViewModel {
                     self.scrapeLog.append("✓ \(target.name) → \(updated.name)")
                 } catch {
                     failCount += 1
+                    singleFailureReason = error.localizedDescription
                     self.scrapeLog.append("✗ \(target.name)：\(error.localizedDescription)")
                 }
 
                 self.scrapeProgressCurrent = index + 1
             }
 
+            let wasCancelled = Task.isCancelled
             self.isScraping = false
             self.scrapeCurrentGameName = ""
             self.scrapeCurrentGameID = nil
             self.statusMessage = RetroMacL10n.fmt("status.scrapeDone", "刮削完成：成功 %d 款，未匹配/失败 %d 款", successCount, failCount)
+
+            if isSingleScrape && failCount > 0 && !wasCancelled, let failedGame = targets.first {
+                let latestGame = self.games.first(where: { $0.id == failedGame.id }) ?? failedGame
+                self.isScrapeSheetPresented = false
+                try? await Task.sleep(for: .milliseconds(250))
+                self.editorPromptBanner = RetroMacL10n.fmt(
+                    "editor.scrapeFailedPrompt",
+                    "未能自动刮削到封面（%@）。可修改显示名称（如改为英文原名）后点击「保存并重新刮削」，或手动更换封面。",
+                    singleFailureReason ?? ""
+                )
+                self.editingGame = latestGame
+            }
         }
     }
 
@@ -1134,11 +1345,23 @@ final class LibraryViewModel {
 
     func importBIOSFiles(_ urls: [URL], into requirement: BIOSRequirement?) {
         guard !urls.isEmpty else { return }
+
+        // Special handling for PS3 firmware packages (`PS3UPDAT.PUP`): pass to RPCS3 `--installfw` if installed.
+        let pupFiles = urls.filter { $0.pathExtension.lowercased() == "pup" }
+        let nonPupFiles = urls.filter { $0.pathExtension.lowercased() != "pup" }
+        if !pupFiles.isEmpty {
+            installPS3Firmware(pupFiles[0])
+            if nonPupFiles.isEmpty {
+                return
+            }
+        }
+
+        let remainingURLs = nonPupFiles.isEmpty ? urls : nonPupFiles
         let service = makeBIOSAuditService()
 
         if let requirement {
             do {
-                let copied = try service.importBIOSFiles(urls, into: requirement)
+                let copied = try service.importBIOSFiles(remainingURLs, into: requirement)
                 biosAuditRevision += 1
                 statusMessage = RetroMacL10n.fmt("status.biosImported", "已导入 %d 个 BIOS 文件", copied.count)
             } catch {
@@ -1147,7 +1370,7 @@ final class LibraryViewModel {
             return
         }
 
-        let outcome = service.autoImportBIOSFiles(urls)
+        let outcome = service.autoImportBIOSFiles(remainingURLs)
         biosAuditRevision += 1
         if !outcome.failures.isEmpty {
             alertMessage = outcome.failures.joined(separator: "\n")
@@ -1177,6 +1400,34 @@ final class LibraryViewModel {
         NSWorkspace.shared.open(result.targetDirectoryURL)
     }
 
+    private func installPS3Firmware(_ pupURL: URL) {
+        guard let rpcs3 = EmulatorCatalog.descriptor(id: "rpcs3"),
+              let appURL = makeEmulatorUpdateChecker().inspectLocal(descriptor: rpcs3).installedAppURL else {
+            statusMessage = RetroMacL10n.tr(
+                "status.ps3FirmwareNeedsRPCS3",
+                "尚未安装 RPCS3，请先在「安装与更新」中安装 RPCS3 后再导入 PS3UPDAT.PUP"
+            )
+            return
+        }
+
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.arguments = ["--installfw", pupURL.path]
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { [weak self] _, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let error {
+                    self.alertMessage = error.localizedDescription
+                } else {
+                    self.statusMessage = RetroMacL10n.tr(
+                        "status.ps3FirmwareInstalling",
+                        "已唤起 RPCS3 安装 PS3 固件，安装完成后点击「重新检测」刷新状态"
+                    )
+                }
+            }
+        }
+    }
+
     func openRetroArchCoresFolder() {
         let dirs = makeBIOSAuditService().retroArchCoreDirectories(findRules: findRules)
         guard let target = dirs.first else { return }
@@ -1185,7 +1436,7 @@ final class LibraryViewModel {
     }
 
     func downloadRetroArchCore(_ coreFilename: String) async {
-        guard downloadingCoreFilename == nil else { return }
+        guard downloadingCoreFilename == nil, !isBatchDownloadingCores else { return }
         let targetDir = makeBIOSAuditService()
             .retroArchCoreDirectories(findRules: findRules)
             .first
@@ -1202,6 +1453,123 @@ final class LibraryViewModel {
         } catch {
             alertMessage = error.localizedDescription
         }
+    }
+
+    func downloadAllMissingRetroArchCores() {
+        let missing = inspectRetroArchCoreStatuses().filter { !$0.isInstalled }
+        guard !missing.isEmpty else {
+            statusMessage = RetroMacL10n.tr("status.coresAllInstalled", "全部 RetroArch 核心均已安装。")
+            return
+        }
+        runBatchCoreDownloads(cores: missing, isUpdate: false)
+    }
+
+    func updateAllInstalledRetroArchCores() {
+        let installed = inspectRetroArchCoreStatuses().filter(\.isInstalled)
+        guard !installed.isEmpty else {
+            statusMessage = RetroMacL10n.tr("status.coresNoneInstalled", "尚未安装任何 RetroArch 核心，请先下载。")
+            return
+        }
+        runBatchCoreDownloads(cores: installed, isUpdate: true)
+    }
+
+    private func runBatchCoreDownloads(cores: [RetroArchCoreCheckResult], isUpdate: Bool) {
+        guard !isBatchDownloadingCores, downloadingCoreFilename == nil else { return }
+
+        let targetDir = makeBIOSAuditService()
+            .retroArchCoreDirectories(findRules: findRules)
+            .first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/RetroArch/cores", isDirectory: true)
+
+        let actionVerb = isUpdate
+            ? RetroMacL10n.tr("status.coreVerbUpdate", "更新")
+            : RetroMacL10n.tr("status.coreVerbDownload", "下载")
+
+        isBatchDownloadingCores = true
+        batchCoreDownloadTask = Task {
+            let downloader = RetroArchCoreDownloader()
+            var succeeded = 0
+            var failures: [String] = []
+
+            for (index, core) in cores.enumerated() {
+                if Task.isCancelled { break }
+                downloadingCoreFilename = core.coreFilename
+                batchCoreDownloadProgressText = RetroMacL10n.fmt(
+                    "status.coreBatchActionProgress",
+                    "正在%@核心 (%d/%d)：%@…",
+                    actionVerb,
+                    index + 1,
+                    cores.count,
+                    core.displayName
+                )
+                do {
+                    try await downloader.download(coreFilename: core.coreFilename, into: targetDir)
+                    succeeded += 1
+                    biosAuditRevision += 1
+                } catch {
+                    failures.append("\(core.displayName) (\(core.coreFilename))：\(error.localizedDescription)")
+                }
+            }
+
+            let wasCancelled = Task.isCancelled
+            downloadingCoreFilename = nil
+            isBatchDownloadingCores = false
+            batchCoreDownloadProgressText = nil
+            batchCoreDownloadTask = nil
+
+            if wasCancelled {
+                statusMessage = RetroMacL10n.fmt("status.coreBatchActionCancelled", "已停止批量%@核心：已完成 %d 个", actionVerb, succeeded)
+            } else if failures.isEmpty {
+                statusMessage = RetroMacL10n.fmt("status.coreBatchActionDone", "批量%@完成：已处理 %d 个 RetroArch 核心", actionVerb, succeeded)
+            } else {
+                statusMessage = RetroMacL10n.fmt("status.coreBatchActionPartial", "核心%@完成：成功 %d 个，失败 %d 个", actionVerb, succeeded, failures.count)
+                alertMessage = failures.joined(separator: "\n")
+            }
+        }
+    }
+
+    func cancelBatchCoreDownload() {
+        batchCoreDownloadTask?.cancel()
+    }
+
+    var isRetroArchAssetsInstalled: Bool {
+        _ = biosAuditRevision
+        return RetroArchCoreDownloader().isAssetsInstalled()
+    }
+
+    func downloadRetroArchAssets() {
+        guard !isDownloadingRetroArchAssets else { return }
+        isDownloadingRetroArchAssets = true
+        retroArchAssetsProgressText = RetroMacL10n.tr("status.retroarchAssetsPreparing", "正在准备下载 RetroArch 官方素材包…")
+
+        let downloader = RetroArchCoreDownloader()
+        retroArchAssetsTask = Task {
+            do {
+                try await downloader.downloadAllAssetBundles { [weak self] progressText in
+                    Task { @MainActor in
+                        self?.retroArchAssetsProgressText = progressText
+                    }
+                }
+                EmulatorConfigSyncService().syncRetroArchLanguage()
+                biosAuditRevision += 1
+                isDownloadingRetroArchAssets = false
+                retroArchAssetsProgressText = nil
+                retroArchAssetsTask = nil
+                statusMessage = RetroMacL10n.tr("status.retroarchAssetsDone", "RetroArch 官方素材包、中文字体与手柄配置已下载完成")
+            } catch {
+                isDownloadingRetroArchAssets = false
+                retroArchAssetsProgressText = nil
+                retroArchAssetsTask = nil
+                alertMessage = RetroMacL10n.fmt("alert.retroarchAssetsFailed", "下载 RetroArch 素材包失败：%@", error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelRetroArchAssetsDownload() {
+        retroArchAssetsTask?.cancel()
+        isDownloadingRetroArchAssets = false
+        retroArchAssetsProgressText = nil
     }
 
     func launchRetroArchApp() {
@@ -1392,6 +1760,103 @@ final class LibraryViewModel {
         NSWorkspace.shared.activateFileViewerSelecting([game.romURL])
     }
 
+    // MARK: - Single & Batch Game Deletion
+
+    func toggleMultiSelectMode() {
+        isMultiSelectMode.toggle()
+        if !isMultiSelectMode {
+            multiSelectedGameIDs.removeAll()
+        }
+    }
+
+    func toggleMultiSelection(for gameID: String) {
+        if multiSelectedGameIDs.contains(gameID) {
+            multiSelectedGameIDs.remove(gameID)
+        } else {
+            multiSelectedGameIDs.insert(gameID)
+        }
+    }
+
+    func selectAllFilteredGamesForBatch() {
+        multiSelectedGameIDs = Set(filteredGames.map(\.id))
+    }
+
+    func clearMultiSelection() {
+        multiSelectedGameIDs.removeAll()
+    }
+
+    func requestDeleteGames(_ targets: [GameEntry]) {
+        guard !targets.isEmpty else { return }
+        guard ensureWritable() else { return }
+        pendingDeleteGames = targets
+        isDeleteConfirmPresented = true
+    }
+
+    func requestDeleteSelectedMultiGames() {
+        let targets = games.filter { multiSelectedGameIDs.contains($0.id) }
+        requestDeleteGames(targets)
+    }
+
+    func confirmDeletePendingGames() {
+        let targets = pendingDeleteGames
+        pendingDeleteGames = []
+        isDeleteConfirmPresented = false
+        guard !targets.isEmpty else { return }
+
+        if isDemoMode {
+            let ids = Set(targets.map(\.id))
+            games.removeAll { ids.contains($0.id) }
+            multiSelectedGameIDs.subtract(ids)
+            if let current = selectedGameID, ids.contains(current) {
+                selectedGameID = filteredGames.first?.id
+            }
+            statusMessage = RetroMacL10n.fmt("status.deletedGames", "已从演示库移除 %d 款游戏", targets.count)
+            return
+        }
+
+        guard ensureWritable() else { return }
+
+        do {
+            let outcome = try GameDeletionService().deleteGames(
+                targets,
+                paths: paths,
+                includeMedia: deleteMediaWithROM,
+                isWriteLocked: processMonitor.writeLockState.isESDERunning
+            )
+            let deletedIDSet = Set(outcome.deletedGameIDs)
+            for game in targets where deletedIDSet.contains(game.id) {
+                Self.invalidateCache(for: game.media)
+            }
+            games.removeAll { deletedIDSet.contains($0.id) }
+            multiSelectedGameIDs.subtract(deletedIDSet)
+            if let current = selectedGameID, deletedIDSet.contains(current) {
+                selectedGameID = filteredGames.first?.id
+            }
+            if multiSelectedGameIDs.isEmpty && isMultiSelectMode {
+                isMultiSelectMode = false
+            }
+
+            if outcome.failures.isEmpty {
+                statusMessage = RetroMacL10n.fmt(
+                    "status.trashedGames",
+                    "已将 %d 款游戏（%d 个 ROM 文件）移入废纸篓",
+                    outcome.deletedGameIDs.count,
+                    outcome.trashedROMFilesCount
+                )
+            } else {
+                statusMessage = RetroMacL10n.fmt(
+                    "status.trashedGamesPartial",
+                    "已移入废纸篓 %d 款游戏，%d 项失败",
+                    outcome.deletedGameIDs.count,
+                    outcome.failures.count
+                )
+                alertMessage = outcome.failures.joined(separator: "\n")
+            }
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
     func resetPathOverrides() {
         esdeDataPathOverride = ""
         romsPathOverride = ""
@@ -1404,7 +1869,7 @@ final class LibraryViewModel {
     // MARK: - V4: Keyboard / Gamepad Navigation, App Updates & Save Sync
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.3"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.0"
     }
 
     var effectiveSaveCloudRoot: URL {

@@ -35,12 +35,22 @@ struct CoverWallView: View {
                                         game: game,
                                         isSelected: viewModel.selectedGameID == game.id,
                                         isRunning: viewModel.launchService.runningGameID == game.id,
+                                        isMultiSelectMode: viewModel.isMultiSelectMode,
+                                        isMultiSelected: viewModel.multiSelectedGameIDs.contains(game.id),
                                         onSelect: {
-                                            viewModel.selectedGameID = game.id
+                                            if viewModel.isMultiSelectMode {
+                                                viewModel.toggleMultiSelection(for: game.id)
+                                            } else {
+                                                viewModel.selectedGameID = game.id
+                                            }
                                         },
                                         onLaunch: {
-                                            viewModel.selectedGameID = game.id
-                                            viewModel.launchGame(game)
+                                            if viewModel.isMultiSelectMode {
+                                                viewModel.toggleMultiSelection(for: game.id)
+                                            } else {
+                                                viewModel.selectedGameID = game.id
+                                                viewModel.launchGame(game)
+                                            }
                                         },
                                         onToggleFavorite: {
                                             viewModel.toggleFavorite(for: game)
@@ -53,6 +63,9 @@ struct CoverWallView: View {
                                         },
                                         onRevealInFinder: {
                                             viewModel.revealInFinder(game)
+                                        },
+                                        onDelete: {
+                                            viewModel.requestDeleteGames([game])
                                         }
                                     )
                                     .id(game.id)
@@ -219,14 +232,21 @@ private struct GameCoverTile: View {
     let game: GameEntry
     let isSelected: Bool
     let isRunning: Bool
+    let isMultiSelectMode: Bool
+    let isMultiSelected: Bool
     let onSelect: () -> Void
     let onLaunch: () -> Void
     let onToggleFavorite: () -> Void
     let onEdit: () -> Void
     let onScrape: () -> Void
     let onRevealInFinder: () -> Void
+    let onDelete: () -> Void
 
     @State private var isHovered = false
+
+    private var isHighlighted: Bool {
+        isMultiSelectMode ? isMultiSelected : isSelected
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -239,17 +259,27 @@ private struct GameCoverTile: View {
                 )
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .shadow(
-                    color: .black.opacity(isHovered || isSelected ? 0.36 : 0.20),
+                    color: .black.opacity(isHovered || isHighlighted ? 0.36 : 0.20),
                     radius: isHovered ? 12 : 6,
                     y: isHovered ? 6 : 3
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(
-                            isSelected ? Color.accentColor : Color.white.opacity(isHovered ? 0.25 : 0.06),
-                            lineWidth: isSelected ? 3 : 1
+                            isHighlighted ? Color.accentColor : Color.white.opacity(isHovered ? 0.25 : 0.06),
+                            lineWidth: isHighlighted ? 3 : 1
                         )
                 )
+
+                if isMultiSelectMode {
+                    Image(systemName: isMultiSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(isMultiSelected ? Color.accentColor : Color.white)
+                        .padding(4)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(8)
+                }
 
                 if game.isFavorite {
                     Image(systemName: "star.fill")
@@ -341,6 +371,14 @@ private struct GameCoverTile: View {
                 onRevealInFinder()
             } label: {
                 Label(RetroMacL10n.tr("context.revealROM", "在 Finder 中显示 ROM"), systemImage: "folder")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(RetroMacL10n.tr("context.deleteGame", "移入废纸篓…"), systemImage: "trash")
             }
         }
     }

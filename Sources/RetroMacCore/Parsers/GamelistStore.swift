@@ -20,6 +20,7 @@ public struct GameMetadataUpdate: Sendable, Equatable {
     public var gameTimeMinutes: Int?
     public var altEmulator: String?
     public var clearAltEmulator: Bool
+    public var scrapeTitle: String?
 
     public init(_ configure: ((inout GameMetadataUpdate) -> Void)? = nil) {
         self.name = nil
@@ -39,6 +40,7 @@ public struct GameMetadataUpdate: Sendable, Equatable {
         self.gameTimeMinutes = nil
         self.altEmulator = nil
         self.clearAltEmulator = false
+        self.scrapeTitle = nil
         configure?(&self)
     }
 }
@@ -120,6 +122,7 @@ public enum GamelistStore {
                 item.lastPlayed = lastPlayed
                 item.gameTimeMinutes = gameTime
                 item.altEmulator = childString(gameEl, "altemulator")
+                item.scrapeTitle = childString(gameEl, "retromac_scrapetitle")
             }
             records[normalized] = record
         }
@@ -223,12 +226,55 @@ public enum GamelistStore {
         } else if let altEmulator = update.altEmulator {
             setChild(gameEl, tag: "altemulator", value: altEmulator)
         }
+        applyOptionalText(gameEl, tag: "retromac_scrapetitle", value: update.scrapeTitle)
 
         let parentDir = url.deletingLastPathComponent()
         if !fileManager.fileExists(atPath: parentDir.path) {
             try fileManager.createDirectory(at: parentDir, withIntermediateDirectories: true)
         }
 
+        let outputData = document.xmlData(options: [.nodePrettyPrint])
+        try outputData.write(to: url, options: .atomic)
+    }
+
+    /// Removes the `<game>` node matching `relativePath` from `url` while preserving all other nodes verbatim.
+    public static func removeGame(
+        forNormalizedPath relativePath: String,
+        in url: URL,
+        isWriteLocked: Bool
+    ) throws {
+        if isWriteLocked {
+            throw GamelistStoreError.writeLockedByESDE
+        }
+
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: url.path) else {
+            return
+        }
+
+        let normalizedTarget = normalizeGamelistPath(relativePath)
+        let data = try Data(contentsOf: url)
+        let document: XMLDocument
+        do {
+            document = try XMLDocument(data: data, options: [.nodePreserveAll])
+        } catch {
+            throw GamelistStoreError.invalidXML(error.localizedDescription)
+        }
+
+        guard let root = document.rootElement() else {
+            return
+        }
+
+        var removedAny = false
+        for gameEl in root.elements(forName: "game") {
+            guard let raw = gameEl.elements(forName: "path").first?.stringValue else { continue }
+            if normalizeGamelistPath(raw) == normalizedTarget {
+                gameEl.detach()
+                removedAny = true
+            }
+        }
+
+        guard removedAny else { return }
         let outputData = document.xmlData(options: [.nodePrettyPrint])
         try outputData.write(to: url, options: .atomic)
     }

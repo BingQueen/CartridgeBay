@@ -18,10 +18,14 @@ struct ContentView: View {
                 if let update = viewModel.availableAppUpdate {
                     appUpdateBanner(update)
                 }
+                if viewModel.isMultiSelectMode {
+                    batchSelectionBanner
+                }
                 CoverWallView(viewModel: viewModel)
             }
             .animation(.easeInOut(duration: 0.2), value: viewModel.isESDERunning)
             .animation(.easeInOut(duration: 0.2), value: viewModel.availableAppUpdate != nil)
+            .animation(.easeInOut(duration: 0.16), value: viewModel.isMultiSelectMode)
             .navigationTitle(viewModel.currentTitle)
             .navigationSubtitle(RetroMacL10n.fmt("library.gameCount", "%d 款游戏", viewModel.filteredGames.count))
             .searchable(text: $viewModel.searchText, prompt: RetroMacL10n.tr("library.searchPrompt", "搜索游戏、类型或开发商"))
@@ -51,6 +55,9 @@ struct ContentView: View {
         .sheet(isPresented: $viewModel.isSetupWizardPresented) {
             SetupWizardSheet(viewModel: viewModel)
                 .interactiveDismissDisabled(!viewModel.hasCompletedSetup)
+        }
+        .sheet(isPresented: $viewModel.isDeleteConfirmPresented) {
+            deleteConfirmationSheet
         }
         .alert(
             "RetroMac",
@@ -110,6 +117,121 @@ struct ContentView: View {
         }
     }
 
+    private var batchSelectionBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            Text(RetroMacL10n.fmt(
+                "batch.selectedCount",
+                "已选择 %d / %d 款游戏",
+                viewModel.multiSelectedGameIDs.count,
+                viewModel.filteredGames.count
+            ))
+            .font(.callout.weight(.medium))
+
+            Spacer()
+
+            Button(RetroMacL10n.tr("batch.selectAll", "全选")) {
+                viewModel.selectAllFilteredGamesForBatch()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(viewModel.filteredGames.isEmpty)
+
+            Button(RetroMacL10n.tr("batch.clear", "取消全选")) {
+                viewModel.clearMultiSelection()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(viewModel.multiSelectedGameIDs.isEmpty)
+
+            Button(role: .destructive) {
+                viewModel.requestDeleteSelectedMultiGames()
+            } label: {
+                Label(RetroMacL10n.tr("batch.deleteSelected", "移入废纸篓…"), systemImage: "trash")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.small)
+            .disabled(viewModel.multiSelectedGameIDs.isEmpty || viewModel.isESDERunning)
+
+            Button(RetroMacL10n.tr("batch.done", "退出多选")) {
+                viewModel.toggleMultiSelectMode()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Color.accentColor.opacity(0.08))
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+    }
+
+    private var deleteConfirmationSheet: some View {
+        let targets = viewModel.pendingDeleteGames
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "trash.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(targets.count == 1
+                        ? RetroMacL10n.fmt("delete.confirmSingleTitle", "将「%@」移入废纸篓？", targets[0].name)
+                        : RetroMacL10n.fmt("delete.confirmBatchTitle", "将选中的 %d 款游戏移入废纸篓？", targets.count))
+                        .font(.headline)
+                    Text(RetroMacL10n.tr("delete.confirmSubtitle", "ROM 文件（含 .cue/.m3u 伴随轨）将被移至系统废纸篓，并从 gamelist.xml 移除记录，可随时从废纸篓恢复。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if targets.count > 1 {
+                List(targets.prefix(50)) { game in
+                    HStack {
+                        Text(game.name)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(game.systemName.uppercased())
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(height: min(180, max(72, CGFloat(targets.count) * 26 + 12)))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            if !viewModel.isDemoMode {
+                Toggle(
+                    RetroMacL10n.tr("delete.includeMedia", "同时将本地封面、截图等媒体文件移入废纸篓"),
+                    isOn: $viewModel.deleteMediaWithROM
+                )
+                .font(.callout)
+            }
+
+            HStack {
+                Spacer()
+                Button(RetroMacL10n.tr("common.cancel", "取消")) {
+                    viewModel.pendingDeleteGames = []
+                    viewModel.isDeleteConfirmPresented = false
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button(role: .destructive) {
+                    viewModel.confirmDeletePendingGames()
+                } label: {
+                    Text(RetroMacL10n.tr("delete.confirmAction", "移入废纸篓"))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
     private var esdeLockBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "lock.shield.fill")
@@ -150,6 +272,16 @@ struct ContentView: View {
                 Label(RetroMacL10n.tr("toolbar.emulators", "模拟器"), systemImage: "cpu")
             }
             .help(RetroMacL10n.tr("toolbar.emulatorsHelp", "打开模拟器安装、更新与画质配置中心 (⌘⇧E)"))
+
+            Button {
+                viewModel.toggleMultiSelectMode()
+            } label: {
+                Label(
+                    RetroMacL10n.tr("toolbar.multiSelect", "多选"),
+                    systemImage: viewModel.isMultiSelectMode ? "checkmark.circle.fill" : "checkmark.circle"
+                )
+            }
+            .help(RetroMacL10n.tr("toolbar.multiSelectHelp", "开启批量选择模式（用于批量删除等操作）"))
 
             Button {
                 viewModel.openSaveManager()

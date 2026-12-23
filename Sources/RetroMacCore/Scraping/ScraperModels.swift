@@ -1,6 +1,8 @@
 import Foundation
 
 public enum ScraperProviderKind: String, Sendable, Codable, CaseIterable, Identifiable {
+    case libretroThumbnails
+    case steamGridDB
     case igdb
     case screenScraper
 
@@ -8,6 +10,10 @@ public enum ScraperProviderKind: String, Sendable, Codable, CaseIterable, Identi
 
     public var title: String {
         switch self {
+        case .libretroThumbnails:
+            return RetroMacL10n.tr("scraper.provider.libretro", "Libretro 官方图库（免 Key）")
+        case .steamGridDB:
+            return RetroMacL10n.tr("scraper.provider.steamgriddb", "SteamGridDB（高清封面）")
         case .igdb:
             return "IGDB (Twitch)"
         case .screenScraper:
@@ -84,6 +90,10 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
     public var languagePreference: ScraperLanguagePreference
     public var overwriteExistingMedia: Bool
     public var overwriteExistingMetadata: Bool
+    public var autoScrapeAfterImport: Bool
+    public var enableMultiSourceFallback: Bool
+
+    public var steamGridDBAPIKey: String
 
     public var igdbClientID: String
     public var igdbClientSecret: String
@@ -94,10 +104,13 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
     public var screenScraperPassword: String
 
     public init(
-        provider: ScraperProviderKind = .igdb,
+        provider: ScraperProviderKind = .libretroThumbnails,
         languagePreference: ScraperLanguagePreference = .defaultLanguageFirst,
         overwriteExistingMedia: Bool = false,
         overwriteExistingMetadata: Bool = false,
+        autoScrapeAfterImport: Bool = true,
+        enableMultiSourceFallback: Bool = true,
+        steamGridDBAPIKey: String = "",
         igdb: IGDBCredentials = IGDBCredentials(),
         screenScraper: ScreenScraperCredentials = ScreenScraperCredentials()
     ) {
@@ -105,12 +118,48 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
         self.languagePreference = languagePreference
         self.overwriteExistingMedia = overwriteExistingMedia
         self.overwriteExistingMetadata = overwriteExistingMetadata
+        self.autoScrapeAfterImport = autoScrapeAfterImport
+        self.enableMultiSourceFallback = enableMultiSourceFallback
+        self.steamGridDBAPIKey = steamGridDBAPIKey
         self.igdbClientID = igdb.clientID
         self.igdbClientSecret = igdb.clientSecret
         self.screenScraperDevID = screenScraper.devID
         self.screenScraperDevPassword = screenScraper.devPassword
         self.screenScraperUsername = screenScraper.username
         self.screenScraperPassword = screenScraper.password
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case provider
+        case languagePreference
+        case overwriteExistingMedia
+        case overwriteExistingMetadata
+        case autoScrapeAfterImport
+        case enableMultiSourceFallback
+        case steamGridDBAPIKey
+        case igdbClientID
+        case igdbClientSecret
+        case screenScraperDevID
+        case screenScraperDevPassword
+        case screenScraperUsername
+        case screenScraperPassword
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.provider = (try? c.decode(ScraperProviderKind.self, forKey: .provider)) ?? .libretroThumbnails
+        self.languagePreference = (try? c.decode(ScraperLanguagePreference.self, forKey: .languagePreference)) ?? .defaultLanguageFirst
+        self.overwriteExistingMedia = (try? c.decode(Bool.self, forKey: .overwriteExistingMedia)) ?? false
+        self.overwriteExistingMetadata = (try? c.decode(Bool.self, forKey: .overwriteExistingMetadata)) ?? false
+        self.autoScrapeAfterImport = (try? c.decode(Bool.self, forKey: .autoScrapeAfterImport)) ?? true
+        self.enableMultiSourceFallback = (try? c.decode(Bool.self, forKey: .enableMultiSourceFallback)) ?? true
+        self.steamGridDBAPIKey = (try? c.decode(String.self, forKey: .steamGridDBAPIKey)) ?? ""
+        self.igdbClientID = (try? c.decode(String.self, forKey: .igdbClientID)) ?? ""
+        self.igdbClientSecret = (try? c.decode(String.self, forKey: .igdbClientSecret)) ?? ""
+        self.screenScraperDevID = (try? c.decode(String.self, forKey: .screenScraperDevID)) ?? ""
+        self.screenScraperDevPassword = (try? c.decode(String.self, forKey: .screenScraperDevPassword)) ?? ""
+        self.screenScraperUsername = (try? c.decode(String.self, forKey: .screenScraperUsername)) ?? ""
+        self.screenScraperPassword = (try? c.decode(String.self, forKey: .screenScraperPassword)) ?? ""
     }
 
     public static func defaultConfigURL(
@@ -144,7 +193,15 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
     }
 
     public var hasActiveCredentials: Bool {
-        switch provider {
+        hasCredentials(for: provider)
+    }
+
+    public func hasCredentials(for kind: ScraperProviderKind) -> Bool {
+        switch kind {
+        case .libretroThumbnails:
+            return true
+        case .steamGridDB:
+            return !steamGridDBAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .igdb:
             return !igdbClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && !igdbClientSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

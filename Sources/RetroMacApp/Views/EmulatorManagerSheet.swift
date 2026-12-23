@@ -514,6 +514,24 @@ struct EmulatorManagerSheet: View {
             .padding(.vertical, 10)
             .background(.bar)
 
+            if let coreProgress = viewModel.batchCoreDownloadProgressText {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(coreProgress)
+                        .font(.caption)
+                    Spacer()
+                    Button(RetroMacL10n.tr("bios.core.stopBatch", "停止")) {
+                        viewModel.cancelBatchCoreDownload()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.1))
+            }
+
             Divider()
 
             ZStack {
@@ -541,9 +559,32 @@ struct EmulatorManagerSheet: View {
                             }
                         }
                     } header: {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(RetroMacL10n.tr("bios.sectionCores", "RetroArch 核心状态"))
                             Spacer()
+                            if viewModel.isBatchDownloadingCores {
+                                Button(RetroMacL10n.tr("bios.core.stopBatch", "停止下载")) {
+                                    viewModel.cancelBatchCoreDownload()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            } else {
+                                let hasMissingCores = coreResults.contains { !$0.isInstalled }
+                                let hasInstalledCores = coreResults.contains(where: \.isInstalled)
+                                Button(RetroMacL10n.tr("bios.core.downloadAll", "一键下载缺失核心")) {
+                                    viewModel.downloadAllMissingRetroArchCores()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                                .disabled(!hasMissingCores || viewModel.downloadingCoreFilename != nil)
+
+                                Button(RetroMacL10n.tr("bios.core.updateAll", "更新已装核心")) {
+                                    viewModel.updateAllInstalledRetroArchCores()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .disabled(!hasInstalledCores || viewModel.downloadingCoreFilename != nil)
+                            }
                             Button(RetroMacL10n.tr("bios.openCoresFolder", "打开核心目录")) {
                                 viewModel.openRetroArchCoresFolder()
                             }
@@ -623,6 +664,17 @@ struct EmulatorManagerSheet: View {
 
             Spacer()
 
+            if let officialURL = result.requirement.officialDownloadPageURL {
+                Button {
+                    NSWorkspace.shared.open(officialURL)
+                } label: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(RetroMacL10n.tr("bios.openOfficialPage", "前往官网获取系统固件"))
+            }
+
             Button(RetroMacL10n.tr("bios.importForTarget", "导入…")) {
                 let title = RetroMacL10n.fmt("bios.pickTargetTitle", "选择要复制到 %@ 的 BIOS 文件", result.requirement.emulatorName)
                 let urls = pickBIOSFiles(title: title)
@@ -667,7 +719,23 @@ struct EmulatorManagerSheet: View {
 
             Spacer()
 
-            if !core.isInstalled {
+            if core.isInstalled {
+                Button {
+                    Task {
+                        await viewModel.downloadRetroArchCore(core.coreFilename)
+                    }
+                } label: {
+                    if viewModel.downloadingCoreFilename == core.coreFilename {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Text(RetroMacL10n.tr("bios.core.update", "更新"))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(viewModel.downloadingCoreFilename != nil || viewModel.isBatchDownloadingCores)
+            } else {
                 Button {
                     Task {
                         await viewModel.downloadRetroArchCore(core.coreFilename)
@@ -682,7 +750,7 @@ struct EmulatorManagerSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(viewModel.downloadingCoreFilename != nil)
+                .disabled(viewModel.downloadingCoreFilename != nil || viewModel.isBatchDownloadingCores)
             }
 
             Text(

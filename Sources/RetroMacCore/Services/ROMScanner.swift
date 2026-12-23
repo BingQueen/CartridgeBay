@@ -34,7 +34,7 @@ public enum ROMScanner {
         let gamelistURL = paths.gamelistURL(for: system.name)
         let records = (try? GamelistStore.readRecords(from: gamelistURL)) ?? [:]
 
-        let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isHiddenKey]
+        let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isHiddenKey]
         guard let enumerator = fileManager.enumerator(
             at: romRoot,
             includingPropertiesForKeys: resourceKeys,
@@ -64,7 +64,16 @@ public enum ROMScanner {
                 continue
             }
 
-            guard values.isRegularFile == true else { continue }
+            let isLaunchableFile: Bool
+            if values.isRegularFile == true {
+                isLaunchableFile = true
+            } else if values.isSymbolicLink == true {
+                var targetIsDir: ObjCBool = false
+                isLaunchableFile = fileManager.fileExists(atPath: itemURL.path, isDirectory: &targetIsDir) && !targetIsDir.boolValue
+            } else {
+                isLaunchableFile = false
+            }
+            guard isLaunchableFile else { continue }
 
             let ext = ".\(itemURL.pathExtension.lowercased())"
             guard system.extensions.contains(ext) else { continue }

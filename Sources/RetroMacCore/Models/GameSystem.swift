@@ -11,6 +11,24 @@ public struct EmulatorCommand: Sendable, Hashable, Identifiable {
         self.template = template
         self.id = id ?? (label.isEmpty ? template : "\(label)::\(template)")
     }
+
+    /// Returns `true` when this launch command invokes a RetroArch libretro core.
+    public var isRetroArchCore: Bool {
+        let upper = template.uppercased()
+        return upper.contains("%EMULATOR_RETROARCH%") || upper.contains("%CORE_RETROARCH%")
+    }
+
+    /// Short localized tag indicating whether this command runs through RetroArch or a standalone emulator.
+    public var sourceBadgeTitle: String {
+        isRetroArchCore
+            ? RetroMacL10n.tr("emulator.source.retroarch", "RetroArch 核心")
+            : RetroMacL10n.tr("emulator.source.standalone", "独立模拟器")
+    }
+
+    /// Human-readable label with explicit source suffix for pickers and menus (without mutating ES-DE's `label`).
+    public var displayLabelWithSource: String {
+        "\(label) · \(sourceBadgeTitle)"
+    }
 }
 
 /// System/console definition parsed from `es_systems.xml`.

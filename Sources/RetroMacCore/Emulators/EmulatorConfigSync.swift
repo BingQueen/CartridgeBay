@@ -274,6 +274,52 @@ public struct EmulatorConfigSyncService: @unchecked Sendable {
         return specs
     }
 
+    /// Maps RetroMac / macOS resolved language to RetroArch's `RETRO_LANGUAGE_*` enum integer.
+    public static func retroArchLanguageCode(for language: AppLanguage = RetroMacL10n.shared.language) -> String {
+        let effective: AppLanguage
+        if language == .system {
+            let preferred = (Locale.preferredLanguages.first ?? "en").lowercased()
+            if preferred.hasPrefix("zh-hant") || preferred.hasPrefix("zh-tw") || preferred.hasPrefix("zh-hk") {
+                effective = .zhHant
+            } else if preferred.hasPrefix("zh") {
+                effective = .zhHans
+            } else if preferred.hasPrefix("ja") {
+                effective = .ja
+            } else if preferred.hasPrefix("ko") {
+                effective = .ko
+            } else {
+                effective = .en
+            }
+        } else {
+            effective = language
+        }
+
+        switch effective {
+        case .en, .system: return "0" // RETRO_LANGUAGE_ENGLISH
+        case .ja: return "1"          // RETRO_LANGUAGE_JAPANESE
+        case .ko: return "10"         // RETRO_LANGUAGE_KOREAN
+        case .zhHant: return "11"     // RETRO_LANGUAGE_CHINESE_TRADITIONAL
+        case .zhHans: return "12"     // RETRO_LANGUAGE_CHINESE_SIMPLIFIED
+        }
+    }
+
+    /// Lightweight pre-launch helper that keeps RetroArch's `user_language` aligned with the app/device language
+    /// without altering any other RetroArch settings.
+    public func syncRetroArchLanguage(language: AppLanguage = RetroMacL10n.shared.language) {
+        let cfgURL = homeDirectory.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
+        let langCode = Self.retroArchLanguageCode(for: language)
+        do {
+            try fileManager.createDirectory(at: cfgURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let original = (try? String(contentsOf: cfgURL, encoding: .utf8)) ?? ""
+            let patched = RetroArchConfigPatcher.patch(content: original, updates: [("user_language", langCode)])
+            if patched != original {
+                try Data(patched.utf8).write(to: cfgURL, options: .atomic)
+            }
+        } catch {
+            // Non-fatal: never block game launch if retroarch.cfg is read-only.
+        }
+    }
+
     private func retroArchSpec(profile: EmulatorPresetProfile) -> TargetSpec {
         let url = homeDirectory.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
         let aspectIndex: String
@@ -282,12 +328,14 @@ public struct EmulatorConfigSyncService: @unchecked Sendable {
         case .classic4x3: aspectIndex = "0"
         case .widescreen16x9: aspectIndex = "1"
         }
+        let langCode = Self.retroArchLanguageCode()
         var updates: [(key: String, value: String)] = [
             ("video_fullscreen", profile.launchFullscreen ? "true" : "false"),
             ("video_scale_integer", profile.integerScaling ? "true" : "false"),
             ("video_vsync", profile.vsyncEnabled ? "true" : "false"),
             ("aspect_ratio_index", aspectIndex),
-            ("input_autodetect_enable", profile.controllerAutoConfig ? "true" : "false")
+            ("input_autodetect_enable", profile.controllerAutoConfig ? "true" : "false"),
+            ("user_language", langCode)
         ]
         if profile.controllerAutoConfig {
             updates.append(("input_joypad_driver", "sdl2"))
@@ -302,7 +350,8 @@ public struct EmulatorConfigSyncService: @unchecked Sendable {
                 "video_scale_integer = \(profile.integerScaling)",
                 "video_vsync = \(profile.vsyncEnabled)",
                 "aspect_ratio_index = \(aspectIndex)",
-                "input_autodetect_enable = \(profile.controllerAutoConfig)"
+                "input_autodetect_enable = \(profile.controllerAutoConfig)",
+                "user_language = \(langCode)"
             ]
         )
     }

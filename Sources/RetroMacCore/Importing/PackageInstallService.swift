@@ -154,6 +154,92 @@ public struct PackageInstallService: Sendable {
             .standardizedFileURL
     }
 
+    public func rpcs3GamesDirectory() -> URL {
+        homeDirectory
+            .appendingPathComponent("Library/Application Support/rpcs3/dev_hdd0/game", isDirectory: true)
+            .standardizedFileURL
+    }
+
+    /// Scans RPCS3's `dev_hdd0/game/<TITLE_ID>/USRDIR/EBOOT.BIN` for installed PSN game titles.
+    /// DLC-only packages without an `EBOOT.BIN` are naturally excluded.
+    public func discoverRPCS3InstalledGameEboots(
+        fileManager: FileManager = .default
+    ) -> [String: (ebootURL: URL, modifiedAt: Date)] {
+        let base = rpcs3GamesDirectory()
+        guard let titleDirs = try? fileManager.contentsOfDirectory(
+            at: base,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return [:]
+        }
+
+        var result: [String: (ebootURL: URL, modifiedAt: Date)] = [:]
+        for titleDir in titleDirs {
+            let eboot = titleDir
+                .appendingPathComponent("USRDIR", isDirectory: true)
+                .appendingPathComponent("EBOOT.BIN", isDirectory: false)
+                .standardizedFileURL
+            guard fileManager.fileExists(atPath: eboot.path) else { continue }
+            let values = try? eboot.resourceValues(forKeys: [.contentModificationDateKey])
+            let modified = values?.contentModificationDate ?? .distantPast
+            result[titleDir.lastPathComponent.uppercased()] = (eboot, modified)
+        }
+        return result
+    }
+
+    public func azaharNintendo3DSDirectory() -> URL {
+        homeDirectory
+            .appendingPathComponent("Library/Application Support/Azahar/sdmc/Nintendo 3DS", isDirectory: true)
+            .standardizedFileURL
+    }
+
+    /// Scans Azahar's virtual SD card for installed full 3DS game titles (`title/00040000/<titleID>/content/*.app`).
+    /// Updates (`0004000e`) and DLC (`0004008c`) are intentionally excluded so they do not clutter the game library.
+    public func discoverAzaharInstalledGameApps(
+        fileManager: FileManager = .default
+    ) -> [String: (appURL: URL, modifiedAt: Date)] {
+        let base = azaharNintendo3DSDirectory()
+        guard let enumerator = fileManager.enumerator(
+            at: base,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return [:]
+        }
+
+        var bestByTitle: [String: (appURL: URL, size: Int64, modifiedAt: Date)] = [:]
+        for case let url as URL in enumerator {
+            guard url.pathExtension.lowercased() == "app" else { continue }
+            let components = url.pathComponents
+            // Expect .../title/00040000/<titleID>/content/<file>.app
+            guard components.count >= 5,
+                  components[components.count - 2].lowercased() == "content",
+                  components[components.count - 4].lowercased() == "00040000" else {
+                continue
+            }
+            let titleID = components[components.count - 3].lowercased()
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
+            guard values?.isRegularFile == true else { continue }
+            let size = Int64(values?.fileSize ?? 0)
+            let modified = values?.contentModificationDate ?? .distantPast
+
+            if let existing = bestByTitle[titleID] {
+                if size > existing.size {
+                    bestByTitle[titleID] = (url.standardizedFileURL, size, modified)
+                }
+            } else {
+                bestByTitle[titleID] = (url.standardizedFileURL, size, modified)
+            }
+        }
+
+        var result: [String: (appURL: URL, modifiedAt: Date)] = [:]
+        for (titleID, info) in bestByTitle {
+            result[titleID] = (info.appURL, info.modifiedAt)
+        }
+        return result
+    }
+
     public func buildPlan(
         for fileURL: URL,
         findRules: FindRuleSet,
@@ -214,7 +300,9 @@ public struct PackageInstallService: Sendable {
         fileURL: URL,
         findRules: FindRuleSet,
         fileManager: FileManager = .default,
-        commandBuilder: LaunchCommandBuilder? = nil
+        commandBuilder: LaunchCommandBuilder? = nil,
+        threeDSROMDirectory: URL? = nil,
+        ps3ROMDirectory: URL? = nil
     ) throws {
         let plan = try buildPlan(for: fileURL, findRules: findRules, commandBuilder: commandBuilder)
 
@@ -240,20 +328,95 @@ public struct PackageInstallService: Sendable {
             }
 
         case .cliInstall(let executableURL, let arguments):
+            let before3DS = plan.kind == .cia3DS
+                ? discoverAzaharInstalledGameApps(fileManager: fileManager)
+                : [:]
+            let beforePS3 = plan.kind == .pkgPS3
+                ? discoverRPCS3InstalledGameEboots(fileManager: fileManager)
+                : [:]
+            let startTime = Date()
+
             try runInstallerProcess(
                 executableURL: executableURL,
                 arguments: arguments,
                 fileURL: plan.fileURL,
                 kind: plan.kind
             )
+
+            if plan.kind == .cia3DS, let romDir = threeDSROMDirectory {
+                let afterApps = discoverAzaharInstalledGameApps(fileManager: fileManager)
+                let targetAppURL = Self.resolveInstalledTitleTarget(
+                    before: before3DS.mapValues { ($0.appURL, $0.modifiedAt) },
+                    after: afterApps.mapValues { ($0.appURL, $0.modifiedAt) },
+                    installedAfter: startTime.addingTimeInterval(-2)
+                )
+                if let targetAppURL {
+                    try? linkInstalledGameEntry(
+                        targetAppURL,
+                        namedAfter: plan.fileURL,
+                        linkExtension: "app",
+                        into: romDir,
+                        fileManager: fileManager
+                    )
+                }
+            } else if plan.kind == .pkgPS3, let romDir = ps3ROMDirectory {
+                let afterEboots = discoverRPCS3InstalledGameEboots(fileManager: fileManager)
+                let targetEbootURL = Self.resolveInstalledTitleTarget(
+                    before: beforePS3.mapValues { ($0.ebootURL, $0.modifiedAt) },
+                    after: afterEboots.mapValues { ($0.ebootURL, $0.modifiedAt) },
+                    installedAfter: startTime.addingTimeInterval(-2)
+                )
+                if let targetEbootURL {
+                    try? linkInstalledGameEntry(
+                        targetEbootURL,
+                        namedAfter: plan.fileURL,
+                        linkExtension: "ps3",
+                        into: romDir,
+                        fileManager: fileManager
+                    )
+                }
+            }
         }
+    }
+
+    private static func resolveInstalledTitleTarget(
+        before: [String: (url: URL, modifiedAt: Date)],
+        after: [String: (url: URL, modifiedAt: Date)],
+        installedAfter threshold: Date
+    ) -> URL? {
+        // 1. Prefer a brand-new Title ID not present before installation.
+        let added = after.filter { before[$0.key] == nil }
+        if let newestAdded = added.values.max(by: { $0.modifiedAt < $1.modifiedAt }) {
+            return newestAdded.url
+        }
+        // 2. Otherwise (re-installing an existing package), pick the title modified during this install.
+        let updated = after.values.filter { $0.modifiedAt >= threshold }
+        return updated.max(by: { $0.modifiedAt < $1.modifiedAt })?.url
+    }
+
+    private func linkInstalledGameEntry(
+        _ installedTargetURL: URL,
+        namedAfter packageURL: URL,
+        linkExtension: String,
+        into romDirectory: URL,
+        fileManager: FileManager
+    ) throws {
+        try fileManager.createDirectory(at: romDirectory, withIntermediateDirectories: true)
+        let stem = packageURL.deletingPathExtension().lastPathComponent
+        let linkURL = romDirectory.appendingPathComponent("\(stem).\(linkExtension)", isDirectory: false)
+        if (try? fileManager.attributesOfItem(atPath: linkURL.path)) != nil {
+            try fileManager.removeItem(at: linkURL)
+        }
+        try fileManager.createSymbolicLink(at: linkURL, withDestinationURL: installedTargetURL)
     }
 
     /// Installs multiple package files, placing `.rap` license keys before `.pkg` packages.
     public func install(
         files: [URL],
         findRules: FindRuleSet,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        threeDSROMDirectory: URL? = nil,
+        ps3ROMDirectory: URL? = nil
     ) -> PackageInstallOutcome {
         let ordered = files.sorted { lhs, rhs in
             let lIsRap = Self.packageKind(for: lhs) == .rapPS3
@@ -267,7 +430,13 @@ public struct PackageInstallService: Sendable {
         var outcome = PackageInstallOutcome()
         for url in ordered {
             do {
-                try install(fileURL: url, findRules: findRules, fileManager: fileManager)
+                try install(
+                    fileURL: url,
+                    findRules: findRules,
+                    fileManager: fileManager,
+                    threeDSROMDirectory: threeDSROMDirectory,
+                    ps3ROMDirectory: ps3ROMDirectory
+                )
                 outcome.installedFiles.append(url.lastPathComponent)
             } catch {
                 outcome.failures.append(

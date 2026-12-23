@@ -247,8 +247,19 @@ private struct EmulatorsSettingsTab: View {
                                     Image(systemName: available ? "checkmark.circle.fill" : "exclamationmark.circle")
                                         .foregroundStyle(available ? .green : .secondary)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(command.label)
-                                            .font(.callout.weight(.medium))
+                                        HStack(spacing: 6) {
+                                            Text(command.label)
+                                                .font(.callout.weight(.medium))
+                                            Text(command.sourceBadgeTitle)
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(command.isRetroArchCore ? Color.indigo : Color.teal)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 1)
+                                                .background(
+                                                    (command.isRetroArchCore ? Color.indigo : Color.teal).opacity(0.14),
+                                                    in: Capsule()
+                                                )
+                                        }
                                         Text(command.template)
                                             .font(.caption2.monospaced())
                                             .foregroundStyle(.secondary)
@@ -299,25 +310,96 @@ private struct ScraperSettingsTab: View {
                 }
                 Toggle(RetroMacL10n.tr("settings.scraper.overwriteMedia", "覆盖已有封面与截图"), isOn: $draft.overwriteExistingMedia)
                 Toggle(RetroMacL10n.tr("settings.scraper.overwriteMeta", "覆盖已有游戏名与简介"), isOn: $draft.overwriteExistingMetadata)
+                Toggle(RetroMacL10n.tr("settings.scraper.autoAfterImport", "导入 ROM 后后台自动匹配刮削封面"), isOn: $draft.autoScrapeAfterImport)
+                Toggle(RetroMacL10n.tr("settings.scraper.multiSourceFallback", "当前源未命中时自动切换其他已配置刮削源"), isOn: $draft.enableMultiSourceFallback)
             }
 
-            if draft.provider == .igdb {
-                Section(RetroMacL10n.tr("settings.scraper.igdbSection", "IGDB (Twitch) API 凭据")) {
-                    TextField("Client ID", text: $draft.igdbClientID)
-                    SecureField("Client Secret", text: $draft.igdbClientSecret)
-                    Text(RetroMacL10n.tr("settings.scraper.igdbHelp", "在 dev.twitch.tv 注册免费应用即可获得 Client ID 与 Secret。刮削结果按 ES-DE 规范保存。"))
+            switch draft.provider {
+            case .libretroThumbnails:
+                Section(RetroMacL10n.tr("settings.scraper.libretroSection", "Libretro 官方图库（免配置）")) {
+                    Label(
+                        RetroMacL10n.tr("settings.scraper.libretroReady", "无需注册账号或填写任何 API Key，开箱即用！"),
+                        systemImage: "checkmark.seal.fill"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.green)
+                    Text(RetroMacL10n.tr("settings.scraper.libretroHelp", "直接从 RetroArch 官方开源图库（thumbnails.libretro.com）匹配下载盒绘封面、游戏截图与标题画面，覆盖主流复古机种。如需中文简介与评分，可随时切换至 IGDB 或 ScreenScraper。"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-            } else {
+
+            case .steamGridDB:
+                Section(RetroMacL10n.tr("settings.scraper.sgdbSection", "SteamGridDB API 凭据")) {
+                    SecureField("API Key", text: $draft.steamGridDBAPIKey)
+                    Text(RetroMacL10n.tr("settings.scraper.sgdbHelp", "支持 Steam 一键登录免费获取 API Key，提供高清竖版封面（Grid）、横幅背景（Hero）与 Logo，适合全平台封面美化。"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        if let url = URL(string: "https://www.steamgriddb.com/profile/preferences/api") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label(RetroMacL10n.tr("settings.scraper.openSteamGridDB", "打开 SteamGridDB API 申请页"), systemImage: "arrow.up.right.square")
+                    }
+                    .controlSize(.small)
+                }
+
+            case .igdb:
+                Section(RetroMacL10n.tr("settings.scraper.igdbSection", "IGDB (Twitch) API 凭据")) {
+                    TextField("Client ID", text: $draft.igdbClientID)
+                    SecureField("Client Secret", text: $draft.igdbClientSecret)
+                    Text(RetroMacL10n.tr("settings.scraper.igdbHelp", "在 Twitch 开发者控制台注册免费应用（Category 选 Application Integration）即可获得 Client ID 与 Client Secret。"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Button {
+                            if let url = URL(string: "https://dev.twitch.tv/console/apps") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("settings.scraper.openTwitchConsole", "打开 Twitch 开发者控制台"), systemImage: "arrow.up.right.square")
+                        }
+                        .controlSize(.small)
+
+                        Button {
+                            if let url = URL(string: "https://api-docs.igdb.com/#account-creation") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("settings.scraper.openIGDBDocs", "IGDB 申请教程"), systemImage: "book")
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+            case .screenScraper:
                 Section(RetroMacL10n.tr("settings.scraper.ssSection", "ScreenScraper API 凭据")) {
                     TextField("Dev ID", text: $draft.screenScraperDevID)
                     SecureField("Dev Password", text: $draft.screenScraperDevPassword)
                     TextField(RetroMacL10n.tr("settings.scraper.ssUser", "用户名（可选，提升配额）"), text: $draft.screenScraperUsername)
                     SecureField(RetroMacL10n.tr("settings.scraper.ssPass", "密码（可选）"), text: $draft.screenScraperPassword)
-                    Text(RetroMacL10n.tr("settings.scraper.ssHelp", "支持按文件 CRC32 精确匹配，并可优先抓取中文名称与简介。"))
+                    Text(RetroMacL10n.tr("settings.scraper.ssHelp", "支持按文件 CRC32 精确匹配并抓取多语言名称与简介。需在 ScreenScraper 官网注册账号并申请开发者 API 凭据。"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Button {
+                            if let url = URL(string: "https://www.screenscraper.fr/") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("settings.scraper.openScreenScraper", "打开 ScreenScraper 官网"), systemImage: "arrow.up.right.square")
+                        }
+                        .controlSize(.small)
+
+                        Button {
+                            if let url = URL(string: "https://www.screenscraper.fr/webapi2.php") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("settings.scraper.openScreenScraperAPI", "开发者 API 说明"), systemImage: "book")
+                        }
+                        .controlSize(.small)
+                    }
                 }
             }
 

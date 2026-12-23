@@ -9,6 +9,7 @@ struct GameEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String
+    @State private var scrapeTitle: String
     @State private var genre: String
     @State private var developer: String
     @State private var publisher: String
@@ -41,6 +42,7 @@ struct GameEditorSheet: View {
         self.game = game
         self.viewModel = viewModel
         _name = State(initialValue: game.name)
+        _scrapeTitle = State(initialValue: game.scrapeTitle ?? "")
         _genre = State(initialValue: game.genre ?? "")
         _developer = State(initialValue: game.developer ?? "")
         _publisher = State(initialValue: game.publisher ?? "")
@@ -91,11 +93,45 @@ struct GameEditorSheet: View {
             }
             .padding(18)
 
+            if let banner = viewModel.editorPromptBanner {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(banner)
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.orange.opacity(0.12))
+                .overlay(alignment: .top) { Divider() }
+            }
+
             Divider()
 
             Form {
                 Section(RetroMacL10n.tr("editor.sectionBasic", "基本信息")) {
-                    TextField(RetroMacL10n.tr("editor.displayName", "显示名称（支持中文）"), text: $name)
+                    let filenameStem = game.romURL.deletingPathExtension().lastPathComponent
+                    HStack(spacing: 8) {
+                        TextField(RetroMacL10n.tr("editor.displayName", "显示名称（封面墙与大屏展示）"), text: $name)
+                        Button {
+                            name = filenameStem
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.callout)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(name == filenameStem)
+                        .help(RetroMacL10n.tr("editor.resetToFilenameHelp", "将显示名称还原为 ROM 文件名"))
+                    }
+                    TextField(
+                        RetroMacL10n.tr("editor.scrapeTitle", "刮削匹配名（英文/官方原名，留空自动识别）"),
+                        text: $scrapeTitle
+                    )
+                    Text(RetroMacL10n.tr("editor.scrapeTitleHint", "显示名称与刮削匹配名独立存储：封面墙可保留中文名，同时用英文官方名精准刮削封面与元数据。"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     TextField(RetroMacL10n.tr("editor.genre", "类型 / 分类"), text: $genre)
 
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -151,12 +187,21 @@ struct GameEditorSheet: View {
             HStack {
                 Spacer()
                 Button(RetroMacL10n.tr("common.cancel", "取消")) {
+                    viewModel.editorPromptBanner = nil
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
+                if !viewModel.isDemoMode {
+                    Button(RetroMacL10n.tr("editor.saveAndRescrape", "保存并重新刮削")) {
+                        save(andRescrape: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isESDERunning)
+                }
+
                 Button(RetroMacL10n.tr("common.save", "保存")) {
-                    save()
+                    save(andRescrape: false)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -165,6 +210,9 @@ struct GameEditorSheet: View {
             .padding(14)
         }
         .frame(width: 560, height: 610)
+        .onDisappear {
+            viewModel.editorPromptBanner = nil
+        }
     }
 
     private func pickCoverImage() {
@@ -179,9 +227,10 @@ struct GameEditorSheet: View {
         }
     }
 
-    private func save() {
+    private func save(andRescrape: Bool) {
         let update = GameMetadataUpdate { update in
             update.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            update.scrapeTitle = scrapeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
             update.description = description
             update.genre = genre
             update.developer = developer
@@ -193,7 +242,18 @@ struct GameEditorSheet: View {
             update.clearReleaseDate = !hasReleaseDate
             update.isFavorite = isFavorite
         }
+        viewModel.editorPromptBanner = nil
         viewModel.saveGameEdits(for: game, update: update, newCoverImageURL: selectedCoverURL)
+        let targetID = game.id
         dismiss()
+
+        if andRescrape {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                if let refreshed = viewModel.games.first(where: { $0.id == targetID }) {
+                    viewModel.scrapeGame(refreshed)
+                }
+            }
+        }
     }
 }

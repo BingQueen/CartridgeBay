@@ -5,34 +5,61 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
     public static let systemIDMap: [String: Int] = [
         "nes": 3,
         "famicom": 3,
+        "fds": 106,
         "snes": 4,
         "sfc": 4,
         "n64": 14,
         "gc": 13,
+        "gamecube": 13,
         "wii": 16,
         "wiiu": 18,
+        "virtualboy": 11,
         "gb": 9,
         "gbc": 10,
         "gba": 12,
         "nds": 15,
+        "n3ds": 17,
         "3ds": 17,
         "psx": 57,
+        "ps1": 57,
         "ps2": 58,
         "ps3": 59,
         "psp": 61,
         "psvita": 62,
+        "vita": 62,
         "xbox": 32,
         "megadrive": 1,
         "genesis": 1,
+        "segacd": 20,
+        "megacd": 20,
+        "sega32x": 19,
         "mastersystem": 2,
         "gamegear": 21,
         "saturn": 22,
         "dreamcast": 23,
+        "naomi": 56,
         "arcade": 75,
         "fbneo": 75,
+        "cps": 75,
+        "cps1": 75,
+        "cps2": 75,
+        "cps3": 75,
         "mame": 75,
         "neogeo": 142,
-        "pcengine": 31
+        "neogeocd": 70,
+        "ngp": 25,
+        "ngpc": 82,
+        "wonderswan": 45,
+        "wonderswancolor": 46,
+        "pcengine": 31,
+        "tg16": 31,
+        "pcenginecd": 114,
+        "tg-cd": 114,
+        "atari2600": 26,
+        "atari7800": 41,
+        "atarilynx": 28,
+        "msx": 113,
+        "msx2": 116
     ]
 
     private let transport: HTTPTransport
@@ -71,13 +98,21 @@ public struct ScreenScraperProvider: MetadataScraperProvider {
         guard var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false) else {
             throw ScraperError.decodingError(RetroMacL10n.tr("error.scraper.ssBadURL", "无法构建 ScreenScraper 请求 URL"))
         }
+        let explicitScrapeTitle = game.scrapeTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let romNomValue: String
+        if !explicitScrapeTitle.isEmpty {
+            let ext = game.romURL.pathExtension
+            romNomValue = ext.isEmpty ? explicitScrapeTitle : "\(explicitScrapeTitle).\(ext)"
+        } else {
+            romNomValue = game.romURL.lastPathComponent
+        }
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "devid", value: devID),
             URLQueryItem(name: "devpassword", value: devPassword),
             URLQueryItem(name: "softname", value: "RetroMac"),
             URLQueryItem(name: "output", value: "json"),
             URLQueryItem(name: "systemeid", value: String(systemID)),
-            URLQueryItem(name: "romnom", value: game.romURL.lastPathComponent)
+            URLQueryItem(name: "romnom", value: romNomValue)
         ]
 
         let ssid = config.screenScraperUsername.trimmingCharacters(in: .whitespacesAndNewlines)

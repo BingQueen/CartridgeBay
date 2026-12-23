@@ -233,4 +233,245 @@ final class ScraperTests: XCTestCase {
         XCTAssertEqual(records["Signal.sfc"]?.name, "信号传说")
         XCTAssertEqual(records["Signal.sfc"]?.genre, "动作")
     }
+
+    func testLibretroThumbnailProviderMatchesIndexWithoutAPIKey() async throws {
+        let indexHTML = """
+        <html><body>
+        <a href="Super%20Mario%20Bros.%20(World).png">Super Mario Bros. (World).png</a>
+        <a href="Contra%20(USA).png">Contra (USA).png</a>
+        </body></html>
+        """
+
+        let transport = MockHTTPTransport { req in
+            if req.httpMethod == "HEAD" {
+                return (Data(), HTTPURLResponse(url: req.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+            }
+            return (
+                Data(indexHTML.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+
+        let provider = LibretroThumbnailScraperProvider(transport: transport)
+        let game = GameEntry(
+            systemName: "nes",
+            romURL: URL(fileURLWithPath: "/tmp/Super Mario Bros [Rev A].nes"),
+            relativePath: "Super Mario Bros [Rev A].nes",
+            name: "Super Mario Bros"
+        )
+        let config = ScraperConfiguration(provider: .libretroThumbnails)
+        XCTAssertTrue(config.hasActiveCredentials)
+
+        let result = try await provider.scrape(game: game, config: config)
+        XCTAssertEqual(
+            result.artwork.coverURL?.lastPathComponent,
+            "Super Mario Bros. (World).png"
+        )
+        XCTAssertEqual(
+            result.artwork.screenshotURL?.lastPathComponent,
+            "Super Mario Bros. (World).png"
+        )
+    }
+
+    func testSteamGridDBProviderFetchesGridHeroAndLogo() async throws {
+        let transport = MockHTTPTransport { req in
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer test-sgdb-key")
+            let path = req.url!.path
+            if path.contains("/search/autocomplete/") {
+                let json = #"{"success":true,"data":[{"id":42,"name":"Chrono Trigger"}]}"#
+                return (Data(json.utf8), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            if path.contains("/grids/game/42") {
+                let json = #"{"success":true,"data":[{"url":"https://cdn2.steamgriddb.com/grid/42.png"}]}"#
+                return (Data(json.utf8), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            if path.contains("/heroes/game/42") {
+                let json = #"{"success":true,"data":[{"url":"https://cdn2.steamgriddb.com/hero/42.png"}]}"#
+                return (Data(json.utf8), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            let json = #"{"success":true,"data":[{"url":"https://cdn2.steamgriddb.com/logo/42.png"}]}"#
+            return (Data(json.utf8), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+
+        let provider = SteamGridDBScraperProvider(transport: transport)
+        let game = GameEntry(
+            systemName: "snes",
+            romURL: URL(fileURLWithPath: "/tmp/Chrono Trigger (USA).sfc"),
+            relativePath: "Chrono Trigger (USA).sfc",
+            name: "Chrono Trigger"
+        )
+        let config = ScraperConfiguration(provider: .steamGridDB, steamGridDBAPIKey: "test-sgdb-key")
+        XCTAssertTrue(config.hasActiveCredentials)
+
+        let result = try await provider.scrape(game: game, config: config)
+        XCTAssertEqual(result.name, "Chrono Trigger")
+        XCTAssertEqual(result.artwork.coverURL?.absoluteString, "https://cdn2.steamgriddb.com/grid/42.png")
+        XCTAssertEqual(result.artwork.fanartURL?.absoluteString, "https://cdn2.steamgriddb.com/hero/42.png")
+        XCTAssertEqual(result.artwork.marqueeURL?.absoluteString, "https://cdn2.steamgriddb.com/logo/42.png")
+    }
+
+    func testLibretroDATMatcherResolvesChineseNESRomViaHeaderlessCRC32() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("retromac-dat-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // Build a synthetic iNES ROM: 16-byte "NES\x1A" header + payload "123456789" (CRC32 = cbf43926).
+        var romBytes = Data([0x4E, 0x45, 0x53, 0x1A])
+        romBytes.append(Data(repeating: 0x00, count: 12))
+        romBytes.append(Data("123456789".utf8))
+        let romURL = root.appendingPathComponent("超级玛丽.nes")
+        try romBytes.write(to: romURL)
+
+        let datContent = """
+        clrmamepro (
+            name "Nintendo - Nintendo Entertainment System"
+        )
+
+        game (
+            name "Super Mario Bros. (World)"
+            rom ( name "Super Mario Bros. (World).nes" size 9 crc CBF43926 )
+        )
+        """
+
+        let transport = MockHTTPTransport { req in
+            (
+                Data(datContent.utf8),
+                HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            )
+        }
+
+        let matcher = LibretroDATMatcher(
+            transport: transport,
+            cacheDirectory: root.appendingPathComponent("dat-cache", isDirectory: true),
+            fileManager: fm
+        )
+        let game = GameEntry(
+            systemName: "nes",
+            romURL: romURL,
+            relativePath: "超级玛丽.nes",
+            name: "超级玛丽"
+        )
+
+        let canonical = await matcher.lookupCanonicalTitle(for: game)
+        XCTAssertEqual(canonical, "Super Mario Bros. (World)")
+    }
+
+    func testGameScraperPreservesDecoupledDisplayNameAndCascadesFallback() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("retromac-decoupled-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let paths = ESDEPaths(
+            esdeDataDirectory: root.appendingPathComponent("ES-DE"),
+            romsDirectory: root.appendingPathComponent("ROMs"),
+            mediaDirectory: root.appendingPathComponent("ES-DE/downloaded_media")
+        )
+        let romURL = paths.romsDirectory.appendingPathComponent("snes/时空之轮.sfc")
+        try fm.createDirectory(at: romURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("rom-payload".utf8).write(to: romURL)
+
+        let fakePNG = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let transport = MockHTTPTransport { req in
+            let url = req.url!
+            let host = url.host ?? ""
+            // Primary SteamGridDB returns empty search -> triggers cascade fallback to Libretro Thumbnails.
+            if host.contains("steamgriddb.com") {
+                let json = #"{"success":true,"data":[]}"#
+                return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            if host.contains("thumbnails.libretro.com") {
+                if req.httpMethod == "HEAD" && url.path.contains("Named_Boxarts/Chrono Trigger.png") {
+                    return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"])!)
+                }
+                if req.httpMethod == "GET" && url.path.contains("Named_Boxarts/Chrono Trigger.png") {
+                    return (fakePNG, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"])!)
+                }
+                return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+            }
+            return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+        }
+
+        let game = GameEntry(
+            systemName: "snes",
+            romURL: romURL,
+            relativePath: "时空之轮.sfc",
+            name: "时空之轮"
+        ) {
+            $0.scrapeTitle = "Chrono Trigger"
+        }
+        let config = ScraperConfiguration(
+            provider: .steamGridDB,
+            overwriteExistingMedia: true,
+            overwriteExistingMetadata: true,
+            enableMultiSourceFallback: true,
+            steamGridDBAPIKey: "fake-key"
+        )
+
+        let service = GameScraperService(
+            transport: transport,
+            fileManager: fm,
+            datMatcher: LibretroDATMatcher(transport: transport, cacheDirectory: root.appendingPathComponent("dat"), fileManager: fm)
+        )
+        let updated = try await service.scrapeAndSave(
+            game: game,
+            paths: paths,
+            config: config,
+            writeLockState: WriteLockState(isESDERunning: false)
+        )
+
+        // Display name remains Chinese because scrapeTitle was explicitly decoupled.
+        XCTAssertEqual(updated.name, "时空之轮")
+        XCTAssertEqual(updated.scrapeTitle, "Chrono Trigger")
+        XCTAssertNotNil(updated.media.coverURL)
+
+        let records = try GamelistStore.readRecords(from: paths.gamelistURL(for: "snes"))
+        XCTAssertEqual(records["时空之轮.sfc"]?.name, "时空之轮")
+    }
+
+    func testLibretroThumbnailProviderFallsBackToGitHubRawAndMatchesTekken6() async throws {
+        let fm = FileManager.default
+        let cacheDir = fm.temporaryDirectory.appendingPathComponent("retromac-gh-dat-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: cacheDir) }
+
+        let redumpDAT = """
+        clrmamepro (
+            name "Sony - PlayStation Portable"
+        )
+        game (
+            name "Tekken 6 (USA) (En,Ja,Fr,De,Es,It,Ko,Ru)"
+            rom ( name "Tekken 6 (USA) (En,Ja,Fr,De,Es,It,Ko,Ru).iso" size 100 crc 12345678 )
+        )
+        """
+
+        let transport = MockHTTPTransport { req in
+            let url = req.url!
+            if url.host == "thumbnails.libretro.com" {
+                // Simulate official thumbnails.libretro.com outage (404)
+                return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+            }
+            if url.path.contains("/metadat/redump/Sony - PlayStation Portable.dat") {
+                return (Data(redumpDAT.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            if req.httpMethod == "HEAD",
+               url.path.contains("Sony_-_PlayStation_Portable/master/Named_Boxarts/Tekken 6 (USA) (En,Ja,Fr,De,Es,It,Ko,Ru).png") {
+                return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+        }
+
+        let datMatcher = LibretroDATMatcher(transport: transport, cacheDirectory: cacheDir, fileManager: fm)
+        let provider = LibretroThumbnailScraperProvider(transport: transport, datMatcher: datMatcher)
+        let game = GameEntry(
+            systemName: "psp",
+            romURL: URL(fileURLWithPath: "/tmp/Tekken6.iso"),
+            relativePath: "Tekken6.iso",
+            name: "Tekken6"
+        )
+        let result = try await provider.scrape(game: game, config: ScraperConfiguration(provider: .libretroThumbnails))
+        XCTAssertEqual(
+            result.artwork.coverURL?.absoluteString,
+            "https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation_Portable/master/Named_Boxarts/Tekken%206%20(USA)%20(En,Ja,Fr,De,Es,It,Ko,Ru).png"
+        )
+    }
 }

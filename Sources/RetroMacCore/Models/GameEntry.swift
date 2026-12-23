@@ -56,6 +56,8 @@ public struct GamelistRecord: Sendable, Equatable {
     public var lastPlayed: Date?
     public var gameTimeMinutes: Int
     public var altEmulator: String?
+    /// Canonical/original game title used for metadata & artwork scraping, decoupled from the local display `name`.
+    public var scrapeTitle: String?
 
     public init(
         normalizedPath: String,
@@ -76,6 +78,7 @@ public struct GamelistRecord: Sendable, Equatable {
         self.lastPlayed = nil
         self.gameTimeMinutes = 0
         self.altEmulator = nil
+        self.scrapeTitle = nil
         configure?(&self)
     }
 }
@@ -103,6 +106,8 @@ public struct GameEntry: Sendable, Hashable, Identifiable {
     public var lastPlayed: Date?
     public var gameTimeMinutes: Int
     public var altEmulator: String?
+    /// Canonical/original game title used for scraping, decoupled from the user's local display `name`.
+    public var scrapeTitle: String?
     public var media: GameMedia
 
     public init(
@@ -130,6 +135,7 @@ public struct GameEntry: Sendable, Hashable, Identifiable {
         self.lastPlayed = nil
         self.gameTimeMinutes = 0
         self.altEmulator = nil
+        self.scrapeTitle = nil
         self.media = media
         configure?(&self)
     }
@@ -152,5 +158,6 @@ public struct GameEntry: Sendable, Hashable, Identifiable {
         lastPlayed = record.lastPlayed
         gameTimeMinutes = record.gameTimeMinutes
         altEmulator = record.altEmulator
+        scrapeTitle = record.scrapeTitle
     }
 }

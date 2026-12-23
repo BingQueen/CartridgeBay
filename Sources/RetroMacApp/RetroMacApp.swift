@@ -46,6 +46,16 @@ struct RetroMacApp: App {
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(viewModel.selectedGame == nil || viewModel.isESDERunning)
 
+                Button(RetroMacL10n.tr("menu.deleteGame", "删除选中游戏…")) {
+                    if viewModel.isMultiSelectMode && !viewModel.multiSelectedGameIDs.isEmpty {
+                        viewModel.requestDeleteSelectedMultiGames()
+                    } else if let selected = viewModel.selectedGame {
+                        viewModel.requestDeleteGames([selected])
+                    }
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled((viewModel.selectedGame == nil && viewModel.multiSelectedGameIDs.isEmpty) || viewModel.isESDERunning)
+
                 Button(RetroMacL10n.tr("menu.scrapeMissing", "刮削缺失封面")) {
                     viewModel.scrapeMissingCoversInCurrentView()
                 }

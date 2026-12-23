@@ -104,6 +104,102 @@ public struct RetroArchCoreDownloader: Sendable {
         return destination
     }
 
+    public enum AssetBundle: String, CaseIterable, Sendable {
+        case assets
+        case autoconfig
+        case info
+
+        public var downloadURL: URL {
+            switch self {
+            case .assets:
+                return URL(string: "https://buildbot.libretro.com/assets/frontend/assets.zip")!
+            case .autoconfig:
+                return URL(string: "https://buildbot.libretro.com/assets/frontend/autoconfig.zip")!
+            case .info:
+                return URL(string: "https://buildbot.libretro.com/assets/frontend/info.zip")!
+            }
+        }
+
+        public func destinationDirectory(homeDirectory: URL) -> URL {
+            let base = homeDirectory.appendingPathComponent("Library/Application Support/RetroArch", isDirectory: true)
+            switch self {
+            case .assets:
+                return base.appendingPathComponent("assets", isDirectory: true)
+            case .autoconfig:
+                return base.appendingPathComponent("autoconfig", isDirectory: true)
+            case .info:
+                return base.appendingPathComponent("cores", isDirectory: true)
+            }
+        }
+
+        public var localizedLabel: String {
+            switch self {
+            case .assets:
+                return RetroMacL10n.tr("retroarch.assets.bundleAssets", "菜单素材与中文字体包 (assets.zip)")
+            case .autoconfig:
+                return RetroMacL10n.tr("retroarch.assets.bundleAutoconfig", "手柄自动配置包 (autoconfig.zip)")
+            case .info:
+                return RetroMacL10n.tr("retroarch.assets.bundleInfo", "核心信息文件 (info.zip)")
+            }
+        }
+    }
+
+    public func isAssetsInstalled(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let assetsDir = AssetBundle.assets.destinationDirectory(homeDirectory: homeDirectory)
+        let ozoneDir = assetsDir.appendingPathComponent("ozone", isDirectory: true)
+        let xmbDir = assetsDir.appendingPathComponent("xmb", isDirectory: true)
+        return fileManager.fileExists(atPath: ozoneDir.path) || fileManager.fileExists(atPath: xmbDir.path)
+    }
+
+    /// Downloads and extracts official RetroArch frontend bundles (`assets.zip`, `autoconfig.zip`, `info.zip`)
+    /// so CJK fonts, Ozone/XMB icons, and gamepad profiles work out of the box.
+    public func downloadAllAssetBundles(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        onProgress: (@Sendable (String) -> Void)? = nil
+    ) async throws {
+        let fileManager = FileManager.default
+        let bundles = AssetBundle.allCases
+        for (index, bundle) in bundles.enumerated() {
+            if Task.isCancelled { break }
+            onProgress?(RetroMacL10n.fmt(
+                "status.retroarchAssetsDownloading",
+                "正在下载 (%d/%d)：%@…",
+                index + 1,
+                bundles.count,
+                bundle.localizedLabel
+            ))
+
+            let staging = fileManager.temporaryDirectory
+                .appendingPathComponent("retromac-ra-\(bundle.rawValue)-\(UUID().uuidString)", isDirectory: true)
+            try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+            defer { try? fileManager.removeItem(at: staging) }
+
+            let downloadedURL: URL
+            let response: URLResponse
+            do {
+                var request = URLRequest(url: bundle.downloadURL)
+                request.timeoutInterval = 300
+                request.setValue("RetroMac", forHTTPHeaderField: "User-Agent")
+                (downloadedURL, response) = try await URLSession.shared.download(for: request)
+            } catch {
+                throw RetroArchCoreDownloadError.downloadFailed(error.localizedDescription)
+            }
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                throw RetroArchCoreDownloadError.downloadFailed("HTTP \(http.statusCode) — \(bundle.downloadURL.absoluteString)")
+            }
+
+            let zipURL = staging.appendingPathComponent("\(bundle.rawValue).zip")
+            try fileManager.moveItem(at: downloadedURL, to: zipURL)
+
+            let destDir = bundle.destinationDirectory(homeDirectory: homeDirectory)
+            try fileManager.createDirectory(at: destDir, withIntermediateDirectories: true)
+            try runTool(tools.dittoPath, ["-xk", zipURL.path, destDir.path])
+        }
+    }
+
     private func findFile(named name: String, in directory: URL, fileManager: FileManager) -> URL? {
         let direct = directory.appendingPathComponent(name)
         if fileManager.fileExists(atPath: direct.path) {

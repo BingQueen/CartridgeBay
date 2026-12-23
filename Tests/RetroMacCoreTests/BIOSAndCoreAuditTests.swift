@@ -3,14 +3,15 @@ import XCTest
 @testable import RetroMacCore
 
 final class BIOSAndCoreAuditTests: XCTestCase {
-    func testBIOSCatalogHasEightUniqueEntries() {
+    func testBIOSCatalogHasNineUniqueEntries() {
         let all = BIOSCatalog.all
-        XCTAssertEqual(all.count, 8)
-        XCTAssertEqual(Set(all.map(\.id)).count, 8)
+        XCTAssertEqual(all.count, 9)
+        XCTAssertEqual(Set(all.map(\.id)).count, 9)
         for item in all {
             XCTAssertFalse(item.relativeDirectoryFromHome.isEmpty)
             XCTAssertFalse(item.acceptedFilenames.isEmpty)
         }
+        XCTAssertNotNil(all.first { $0.id == "rpcs3-ps3" }?.officialDownloadPageURL)
     }
 
     func testInspectBIOSDetectsExactCaseInsensitiveAndWildcardExtensions() throws {

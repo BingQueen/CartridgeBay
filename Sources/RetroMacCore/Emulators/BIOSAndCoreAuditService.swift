@@ -13,6 +13,7 @@ public struct BIOSRequirement: Sendable, Equatable, Identifiable {
     public let acceptedFilenames: [String]
     public let anyFileExtensions: [String]
     public let isRequired: Bool
+    public let officialDownloadPageURL: URL?
 
     public init(
         id: String,
@@ -21,7 +22,8 @@ public struct BIOSRequirement: Sendable, Equatable, Identifiable {
         relativeDirectoryFromHome: String,
         acceptedFilenames: [String],
         anyFileExtensions: [String] = [],
-        isRequired: Bool
+        isRequired: Bool,
+        officialDownloadPageURL: URL? = nil
     ) {
         self.id = id
         self.emulatorName = emulatorName
@@ -30,6 +32,7 @@ public struct BIOSRequirement: Sendable, Equatable, Identifiable {
         self.acceptedFilenames = acceptedFilenames
         self.anyFileExtensions = anyFileExtensions
         self.isRequired = isRequired
+        self.officialDownloadPageURL = officialDownloadPageURL
     }
 }
 
@@ -59,6 +62,15 @@ public enum BIOSCatalog {
             acceptedFilenames: ["scph39001.bin", "scph70012.bin", "scph90001.bin"],
             anyFileExtensions: [".bin", ".rom"],
             isRequired: true
+        ),
+        BIOSRequirement(
+            id: "rpcs3-ps3",
+            emulatorName: "RPCS3",
+            title: "PlayStation 3 固件 (PS3UPDAT.PUP)",
+            relativeDirectoryFromHome: "Library/Application Support/rpcs3/dev_flash/vsh/etc",
+            acceptedFilenames: ["version.txt", "PS3UPDAT.PUP"],
+            isRequired: true,
+            officialDownloadPageURL: URL(string: "https://www.playstation.com/support/hardware/ps3/system-software/")
         ),
         BIOSRequirement(
             id: "retroarch-saturn",

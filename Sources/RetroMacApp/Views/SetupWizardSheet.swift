@@ -10,6 +10,7 @@ struct SetupWizardSheet: View {
         case mode = 0
         case directories = 1
         case apps = 2
+        case extras = 3
 
         var title: String {
             switch self {
@@ -18,7 +19,9 @@ struct SetupWizardSheet: View {
             case .directories:
                 return RetroMacL10n.tr("wizard.step.directories", "2. 目录配置")
             case .apps:
-                return RetroMacL10n.tr("wizard.step.apps", "3. 内置程序与模拟器")
+                return RetroMacL10n.tr("wizard.step.apps", "3. 模拟器安装")
+            case .extras:
+                return RetroMacL10n.tr("wizard.step.extras", "4. 核心与刮削器")
             }
         }
     }
@@ -39,6 +42,7 @@ struct SetupWizardSheet: View {
     @State private var wizardRefreshTick: Int = 0
     @State private var showAllWizardEmulators: Bool = false
     @State private var wizardInstallTask: Task<Void, Never>?
+    @State private var scraperDraft: ScraperConfiguration
 
     init(viewModel: LibraryViewModel) {
         self.viewModel = viewModel
@@ -49,6 +53,7 @@ struct SetupWizardSheet: View {
         _emulatorsOverride = State(initialValue: viewModel.emulatorsPathOverride)
         _esdeDataOverride = State(initialValue: viewModel.esdeDataPathOverride)
         _esdeAppOverride = State(initialValue: viewModel.esdeAppPathOverride)
+        _scraperDraft = State(initialValue: viewModel.scraperConfig)
     }
 
     private var portableLayout: PortableWorkspaceLayout {
@@ -125,6 +130,8 @@ struct SetupWizardSheet: View {
                         directoriesStepView
                     case .apps:
                         appsStepView
+                    case .extras:
+                        extrasStepView
                     }
                 }
                 .padding(24)
@@ -207,7 +214,7 @@ struct SetupWizardSheet: View {
                 }
             }
 
-            if currentStep != .apps {
+            if currentStep != .extras {
                 Button(RetroMacL10n.tr("wizard.next", "下一步")) {
                     if let next = Step(rawValue: currentStep.rawValue + 1) {
                         currentStep = next
@@ -741,6 +748,214 @@ struct SetupWizardSheet: View {
         }
     }
 
+    // MARK: - Step 4: Cores & Scraper
+
+    private var extrasStepView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(RetroMacL10n.tr("wizard.extrasHeading", "下载 RetroArch 核心、素材包与选择封面刮削器"))
+                .font(.headline)
+
+            wizardRetroArchCoresCard
+            wizardRetroArchAssetsCard
+            wizardScraperSelectionCard
+        }
+    }
+
+    private var wizardRetroArchAssetsCard: some View {
+        let installed = viewModel.isRetroArchAssetsInstalled
+
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "textformat.abc.dottedunderline")
+                        .font(.title3)
+                        .foregroundStyle(installed ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(RetroMacL10n.tr("wizard.assetsTitle", "RetroArch 官方素材与中文字体包"))
+                                .font(.subheadline.bold())
+                            statusPill(
+                                installed
+                                    ? RetroMacL10n.tr("wizard.ready", "已就绪")
+                                    : RetroMacL10n.tr("wizard.recommendedDownload", "建议下载"),
+                                color: installed ? .green : .orange
+                            )
+                        }
+                        Text(RetroMacL10n.tr("wizard.assetsSubtitle", "包含菜单图标、中文字体（解决中文方块乱码）、手柄自动配置与核心信息文件（约 72 MB）"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+
+                    if viewModel.isDownloadingRetroArchAssets {
+                        Button(RetroMacL10n.tr("bios.core.stopBatch", "停止下载")) {
+                            viewModel.cancelRetroArchAssetsDownload()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Button(
+                            installed
+                                ? RetroMacL10n.tr("wizard.redownloadAssets", "重新下载")
+                                : RetroMacL10n.tr("wizard.downloadAssets", "一键下载素材包")
+                        ) {
+                            viewModel.downloadRetroArchAssets()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+
+                if let progress = viewModel.retroArchAssetsProgressText {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(progress)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(4)
+        }
+    }
+
+    private var wizardRetroArchCoresCard: some View {
+        let _ = viewModel.biosAuditRevision
+        let coreStatuses = viewModel.inspectRetroArchCoreStatuses()
+        let installedCount = coreStatuses.filter(\.isInstalled).count
+        let missingCount = coreStatuses.count - installedCount
+
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "cpu.fill")
+                        .font(.title3)
+                        .foregroundStyle(missingCount == 0 && !coreStatuses.isEmpty ? .green : Color.indigo)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(RetroMacL10n.tr("wizard.coresTitle", "RetroArch 游戏核心"))
+                                .font(.subheadline.bold())
+                            statusPill(
+                                RetroMacL10n.fmt("wizard.coresSummary", "已安装 %d / %d", installedCount, coreStatuses.count),
+                                color: missingCount == 0 && !coreStatuses.isEmpty ? .green : .indigo
+                            )
+                        }
+                        Text(RetroMacL10n.tr("wizard.coresSubtitle", "下载 FC / SFC / GBA / N64 / PS1 / MD / Saturn / 街机等常用 RetroArch .dylib 核心"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+
+                    if viewModel.isBatchDownloadingCores {
+                        Button(RetroMacL10n.tr("bios.core.stopBatch", "停止下载")) {
+                            viewModel.cancelBatchCoreDownload()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Button(RetroMacL10n.tr("bios.core.downloadAll", "一键下载缺失核心")) {
+                            viewModel.downloadAllMissingRetroArchCores()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(missingCount == 0 || viewModel.downloadingCoreFilename != nil)
+                    }
+                }
+
+                if let coreProgress = viewModel.batchCoreDownloadProgressText {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(coreProgress)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(4)
+        }
+    }
+
+    private var wizardScraperSelectionCard: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "sparkles")
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                    Text(RetroMacL10n.tr("wizard.scraperTitle", "封面与元数据刮削器"))
+                        .font(.subheadline.bold())
+                    Spacer()
+                    Picker("", selection: $scraperDraft.provider) {
+                        ForEach(ScraperProviderKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 240)
+                }
+
+                switch scraperDraft.provider {
+                case .libretroThumbnails:
+                    Label(
+                        RetroMacL10n.tr("settings.scraper.libretroReady", "无需注册账号或填写任何 API Key，开箱即用！"),
+                        systemImage: "checkmark.seal.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.green)
+
+                case .steamGridDB:
+                    HStack(spacing: 8) {
+                        SecureField("SteamGridDB API Key", text: $scraperDraft.steamGridDBAPIKey)
+                            .textFieldStyle(.roundedBorder)
+                        Button {
+                            if let url = URL(string: "https://www.steamgriddb.com/profile/preferences/api") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("wizard.getAPIKey", "获取 Key"), systemImage: "arrow.up.right.square")
+                        }
+                        .controlSize(.small)
+                    }
+
+                case .igdb:
+                    HStack(spacing: 8) {
+                        TextField("Client ID", text: $scraperDraft.igdbClientID)
+                            .textFieldStyle(.roundedBorder)
+                        SecureField("Client Secret", text: $scraperDraft.igdbClientSecret)
+                            .textFieldStyle(.roundedBorder)
+                        Button {
+                            if let url = URL(string: "https://dev.twitch.tv/console/apps") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("wizard.getAPIKey", "获取 Key"), systemImage: "arrow.up.right.square")
+                        }
+                        .controlSize(.small)
+                    }
+
+                case .screenScraper:
+                    HStack(spacing: 8) {
+                        TextField("Dev ID", text: $scraperDraft.screenScraperDevID)
+                            .textFieldStyle(.roundedBorder)
+                        SecureField("Dev Password", text: $scraperDraft.screenScraperDevPassword)
+                            .textFieldStyle(.roundedBorder)
+                        Button {
+                            if let url = URL(string: "https://www.screenscraper.fr/webapi2.php") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Label(RetroMacL10n.tr("wizard.getAPIKey", "获取 Key"), systemImage: "arrow.up.right.square")
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .padding(4)
+        }
+    }
+
     private func installSingleInWizard(_ descriptor: ManagedEmulatorDescriptor) {
         guard wizardInstallingID == nil else { return }
         let targetDir = effectiveEmulatorsURL
@@ -898,6 +1113,7 @@ struct SetupWizardSheet: View {
     // MARK: - Actions
 
     private func finishSetup() {
+        viewModel.saveScraperConfig(scraperDraft)
         viewModel.completeSetupWizard(
             mode: selectedMode,
             portableRoot: portableRoot,

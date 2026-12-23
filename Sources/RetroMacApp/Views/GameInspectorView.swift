@@ -45,6 +45,15 @@ struct GameInspectorView: View {
                         Text(game.name)
                             .font(.title3.weight(.bold))
                             .textSelection(.enabled)
+
+                        if let scrapeTitle = game.scrapeTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !scrapeTitle.isEmpty,
+                           scrapeTitle != game.name {
+                            Label(scrapeTitle, systemImage: "tag")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                     }
 
                     HStack(spacing: 10) {
@@ -99,6 +108,15 @@ struct GameInspectorView: View {
                         }
                         .buttonStyle(.bordered)
                         .disabled(viewModel.isESDERunning || viewModel.isDemoMode)
+
+                        Button(role: .destructive) {
+                            viewModel.requestDeleteGames([game])
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isESDERunning)
+                        .help(RetroMacL10n.tr("context.deleteGame", "移入废纸篓…"))
                     }
 
                     if viewModel.isESDERunning {
@@ -189,23 +207,108 @@ struct GameInspectorView: View {
     }
 
     private func emulatorPicker(for game: GameEntry, system: GameSystem) -> some View {
-        let binding = Binding<String>(
-            get: { game.altEmulator ?? "" },
-            set: { newValue in
-                viewModel.setAltEmulator(newValue.isEmpty ? nil : newValue, for: game)
-            }
-        )
+        let isUsingDefault = (game.altEmulator ?? "").isEmpty
+        let activeCommand = system.defaultCommand(preferredLabel: game.altEmulator)
+        let retroArchCommands = system.commands.filter(\.isRetroArchCore)
+        let standaloneCommands = system.commands.filter { !$0.isRetroArchCore }
+
         return VStack(alignment: .leading, spacing: 6) {
             Text(RetroMacL10n.tr("inspector.altEmulator", "指定模拟器"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Picker(RetroMacL10n.tr("inspector.altEmulator", "指定模拟器"), selection: binding) {
-                Text(RetroMacL10n.fmt("inspector.defaultEmulator", "默认（%@）", system.commands.first?.label ?? RetroMacL10n.tr("common.auto", "自动"))).tag("")
-                ForEach(system.commands) { command in
-                    Text(command.label).tag(command.label)
+
+            Menu {
+                Button {
+                    viewModel.setAltEmulator(nil, for: game)
+                } label: {
+                    HStack {
+                        Text(RetroMacL10n.fmt(
+                            "inspector.defaultEmulator",
+                            "默认（%@）",
+                            system.commands.first?.label ?? RetroMacL10n.tr("common.auto", "自动")
+                        ))
+                        if isUsingDefault {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
+
+                if !retroArchCommands.isEmpty {
+                    Section(RetroMacL10n.tr("emulator.source.retroarch", "RetroArch 核心")) {
+                        ForEach(retroArchCommands) { command in
+                            Button {
+                                viewModel.setAltEmulator(command.label, for: game)
+                            } label: {
+                                HStack {
+                                    Text(command.label)
+                                    if !isUsingDefault && game.altEmulator == command.label {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !standaloneCommands.isEmpty {
+                    Section(RetroMacL10n.tr("emulator.source.standalone", "独立模拟器")) {
+                        ForEach(standaloneCommands) { command in
+                            Button {
+                                viewModel.setAltEmulator(command.label, for: game)
+                            } label: {
+                                HStack {
+                                    Text(command.label)
+                                    if !isUsingDefault && game.altEmulator == command.label {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(activeCommand?.label ?? RetroMacL10n.tr("common.auto", "自动"))
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if isUsingDefault {
+                        Text(RetroMacL10n.tr("inspector.badge.default", "默认"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                    }
+
+                    if let activeCommand {
+                        let badgeColor: Color = activeCommand.isRetroArchCore ? .indigo : .teal
+                        Text(activeCommand.sourceBadgeTitle)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(badgeColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(badgeColor.opacity(0.14), in: Capsule())
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.8)
+                )
             }
-            .labelsHidden()
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .disabled(viewModel.isESDERunning)
         }
     }

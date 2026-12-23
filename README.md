@@ -1,10 +1,10 @@
 <div align="center">
   <img src="docs/assets/icon.png" width="112" height="112" alt="CartridgeBay Icon" />
   <h1>CartridgeBay</h1>
-  <p><strong>macOS 原生复古游戏整合与模拟器前端 — 以 ES-DE 为唯一数据源</strong></p>
-  <p>OpenEmu 的桌面颜值 · RetroBat 的省心管理 · ES-DE 的大屏体验</p>
+  <p><strong>Native macOS retro game library & emulator frontend powered by ES-DE as the single source of truth</strong></p>
+  <p>OpenEmu-class desktop polish · RetroBat-style convenience · ES-DE Big Picture mode</p>
   <p>
-    <strong>简体中文</strong> · <a href="README.en.md">English</a>
+    <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
   </p>
   <p>
     <a href="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
@@ -17,189 +17,154 @@
 
 ---
 
-## 为什么做 CartridgeBay？
+## Why CartridgeBay?
 
-在 macOS 上玩复古游戏，一直缺一个**既像原生 Mac 应用一样精致、又像 RetroBat 一样省心、同时还能无缝衔接手柄大屏体验**的开源前端：
+macOS has long lacked a free, open-source retro game frontend that feels genuinely **native on the desktop**, **effortless to manage**, and **controller-ready on the couch**:
 
-- **不碰底层核心维护**：把模拟核心与大屏主题生态交给 RetroArch / 独立模拟器 / ES-DE，彻底避开协议纠纷与单人维护黑洞。
-- **单一数据源，桌面与大屏零割裂**：直接读写 ES-DE 的 `~/ROMs`、`gamelist.xml`、`downloaded_media`、`es_systems.xml` 与 `es_find_rules.xml`，不维护第二套数据库。
-- **原生 SwiftUI · 零第三方依赖 · 非沙盒分发**：纯 `SwiftUI` + `Foundation`，支持 `arm64 + x86_64` Universal 构建。
+- **Zero emulator-core maintenance**: Delegates emulation and Big Picture theming to RetroArch, standalone emulators, and `ES-DE.app`, avoiding licensing conflicts and solo-maintainer burnout.
+- **Single Source of Truth**: Directly reads and writes ES-DE's standard layout (`~/ROMs`, `gamelist.xml`, `downloaded_media`, `es_systems.xml`, `es_find_rules.xml`) instead of inventing a duplicate database.
+- **Pure native stack**: Built with Swift 5.9, SwiftUI, and `Foundation` — zero third-party dependencies, distributed as a non-sandboxed Universal (`arm64` + `x86_64`) app.
 
 ---
 
-## 架构总览
+## Architecture
 
 ```mermaid
 flowchart LR
-  User["键鼠 / 手柄用户"] --> Desktop["桌面端 UI (SwiftUI 原生)"]
-  Desktop -->|"⌘⇧B 一键切换 (自动隐藏)"| ESDE["大屏端 (ES-DE.app)"]
-  Desktop -->|"Process 静默启动"| Emus["15 款外部独立模拟器 (RetroArch / Dolphin / PCSX2 / RPCS3 / Cemu / Azahar 等)"]
-  Desktop <-->|"无损读写 (XMLDocument)"| Data["ES-DE 单一数据源 (~/ROMs · gamelist.xml · downloaded_media)"]
-  ESDE <-->|"运行期间锁定桌面写入"| Data
-  Emus -->|"退出自动统计时长与次数"| Data
+  User["Keyboard / Controller"] --> Desktop["Desktop UI (Native SwiftUI)"]
+  Desktop -->|"⌘⇧B Toggle & Hide"| ESDE["Big Picture (ES-DE.app)"]
+  Desktop -->|"Foundation.Process"| Emus["15 Standalone Emulators (RetroArch / Dolphin / PCSX2 / RPCS3 / Cemu / Azahar, etc.)"]
+  Desktop <-->|"Lossless XMLDocument"| Data["ES-DE Single Source of Truth (~/ROMs · gamelist.xml · downloaded_media)"]
+  ESDE <-->|"Write-locks desktop while running"| Data
+  Emus -->|"Play count & time on exit"| Data
 ```
 
-| 数据类型 | 复用路径 / 文件 | CartridgeBay 职责 |
+| Data Type | Path / File | CartridgeBay Responsibility |
 | :--- | :--- | :--- |
-| **配置文件** | `~/ES-DE/settings/es_settings.xml` | 读取 `ROMDirectory` / `MediaDirectory` 覆盖路径（兼容无根节点 XML） |
-| **ROM 文件** | `~/ROMs/<系统名>/` | 递归扫描展示；自动隐藏 `.cue`/`.m3u` 伴随轨，支持拖拽导入归类 |
-| **游戏元数据** | `~/ES-DE/gamelists/<系统名>/gamelist.xml` | `XMLDocument` **无损增量写回**，保留未知标签、`<folder>` 等节点 |
-| **封面与媒体** | `~/ES-DE/downloaded_media/<系统名>/` | 按 `covers > 3dboxes > miximages > screenshots > titlescreens` 优先级异步渲染与落盘 |
-| **启动规则** | `es_systems.xml` & `es_find_rules.xml` | 合并 `ES-DE.app` 内置规则（150+ 机种）与 `~/ES-DE/custom_systems/` 覆盖；未安装 ES-DE 时自动回退到 **22 个内置机种**（含 Saturn / PC Engine） |
+| **Settings** | `~/ES-DE/settings/es_settings.xml` | Resolves `ROMDirectory` / `MediaDirectory` overrides (handles rootless ES-DE XML) |
+| **ROMs** | `~/ROMs/<system>/` | Recursive scan; automatically hides `.cue`/`.m3u` companion tracks; drag-and-drop import |
+| **Metadata** | `~/ES-DE/gamelists/<system>/gamelist.xml` | Lossless incremental updates via `XMLDocument` (preserves unknown tags & `<folder>` nodes) |
+| **Artwork** | `~/ES-DE/downloaded_media/<system>/` | Async cached rendering & saving (`covers > 3dboxes > miximages > screenshots > titlescreens`) |
+| **Launch Rules** | `es_systems.xml` & `es_find_rules.xml` | Merges bundled `ES-DE.app` rules (150+ systems) with `~/ES-DE/custom_systems/` overrides; falls back to **22 built-in systems** (including Saturn & PC Engine) without ES-DE |
 
-> **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启停。只要 ES-DE 正在运行，CartridgeBay 会**全局锁定本地 `gamelist.xml` 写入**并弹出只读提示；等 ES-DE 退出后自动重新读取刷新。
-
----
-
-## 核心功能（V1 – V4）
-
-- **多语言本地化（5 种语言）**
-  - 原生 `.lproj/Localizable.strings` 完整适配**简体中文、繁體中文、English、日本語、한국어**，默认跟随 macOS 系统语言，也支持在「设置 → 通用与路径」中实时切换。
-- **OpenEmu 风格原生封面墙（含键盘 & 手柄操控）**
-  - 侧边栏按「全部游戏 / 我的收藏 / 最近游玩 / 机种」浏览，工具栏支持**分类筛选、实时搜索、多种排序、封面缩放**与右侧 `.inspector` 详情栏。
-  - 支持**键盘方向键**游走封面 + `Return` 启动；连接手柄后（Apple `GameController`）自动支持**十字键/左摇杆选封面、`A` 启动、`Y` 收藏、`L/R` 切分类、`Home` 一键切 ES-DE 大屏**。
-  - 内置**演示模式**（12 款虚构原创示例条目，零受版权保护的第三方素材），空库也能一键体验。
-- **应用内检查更新**
-  - 启动时静默检查 GitHub Releases 最新版本（可在设置中关闭），有更新时顶部弹出非打扰横幅并支持直链下载。
-- **ES-DE 大屏无缝联动与启动胶水层**
-  - 解析 `%EMULATOR_*%`、`%CORE_*%`、`%ROM%`、`%STARTDIR%=%EMUDIR%` 等占位符（自动剥离 `%INJECT%=...` 等控制指令），通过 `Foundation.Process` 静默唤起外部模拟器。
-  - 模拟器退出后自动记录游玩次数、累计时长与最近游玩时间。
-- **拖拽 ROM 智能识别与成组导入**
-  - 支持拖入单文件、多文件、文件夹，自动把 `.cue`/`.bin`、`.m3u` 多碟文件绑定成组迁移。
-  - **三层识别**：光盘/卡带魔数与归档头检测（Wii/GC `.iso`、`.rvz`、Mega Drive/PS1 `.bin`、ZIP 内部文件头）→ 唯一后缀直判 → 共有后缀弹窗确认。
-- **桌面端无损编辑 + 自定义封面**
-  - 直接修改中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与封面图，原样写回 ES-DE 目录。
-- **内置封面与元数据刮削器（IGDB / ScreenScraper）**
-  - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32` 校验和匹配，支持单款与批量缺失封面刮削及任务取消。
-  - API 凭据仅保存在本地 `~/Library/Application Support/CartridgeBay/scraper_config.json`（权限 `0600`）。
-- **模拟器与配置中心（RetroBat 模式）**
-  - 内置 **15 款独立模拟器 + ES-DE** 的本地版本检测与上游更新查询，支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包及 `/releases/latest` 404 回退，自动解压安装到 `/Applications`（或 `~/Applications`）并清除 quarantine 属性。
-  - 安全预览并无损同步 **7 款模拟器**（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast）的全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.cartridgebay.bak` 备份并支持一键恢复。
-  - 内置**核心与 BIOS 体检**（纯本地检测，不附带版权文件）：扫描 **8 项**常见 BIOS 目录（DuckStation / RetroArch / PCSX2 / Saturn / Flycast / PCE-CD / melonDS / GBA）与 RetroArch `.dylib` 核心安装状态，支持拖入玩家自有 BIOS 文件自动归位。
-- **存档集中管理与 iCloud 云同步**
-  - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、RPCS3、Cemu、Azahar、Flycast、Vita3K 等 **10 款模拟器 / 12 处存档目录**，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
+> **Write-Lock Safety**: `ESDEProcessMonitor` observes `ES-DE.app` via `NSWorkspace` notifications. While ES-DE is running, all local `gamelist.xml` writes are locked with an in-app banner; once ES-DE exits, metadata automatically reloads.
 
 ---
 
-## 支持的模拟器矩阵（15 款独立模拟器 + ES-DE）
+## Features (V1 – V4)
 
-| 模拟器 / 前端 | 覆盖机种 | 版本检测 | 一键安装 / 更新 | 配置预设同步 |
+- **5-Language Native Localization**
+  - Full `.lproj/Localizable.strings` support for **Simplified Chinese (`zh-Hans`), Traditional Chinese (`zh-Hant`), English (`en`), Japanese (`ja`), and Korean (`ko`)**, following macOS system language by default with an instant switcher in Settings.
+- **OpenEmu-inspired Desktop Cover Wall (Keyboard & Gamepad Ready)**
+  - Sidebar slices (*All Games*, *Favorites*, *Recently Played*, and per-system counts), genre filtering, instant search, sorting, live cover scaling, and a native macOS 14 `.inspector` panel.
+  - Navigate covers with **arrow keys** + launch with `Return`, or use any connected controller (`GameController`): **D-Pad/left stick** to move, `A` to launch, `Y` to favorite, `L/R` to switch views, and `Home` for ES-DE Big Picture.
+  - Built-in **Demo Mode** with 12 fictional original titles (zero copyrighted first-party assets) so anyone can explore the UI immediately.
+- **In-App Update Checker**
+  - Silently checks GitHub Releases on launch (toggleable in Settings) and shows a clean dismissible update banner when a newer version is available.
+- **Seamless ES-DE Big Picture Handoff & Launcher**
+  - Expands `%EMULATOR_*%`, `%CORE_*%`, `%ROM%`, `%STARTDIR%=%EMUDIR%`, `%EMUDIR%`, and strips directives like `%INJECT%=...` before launching via `Foundation.Process`.
+  - Records play count, elapsed minutes, and last-played timestamp automatically when an emulator exits.
+- **Drag-and-Drop ROM Classification & Import**
+  - Accepts single files, multi-selections, and folders; groups `.cue`/`.bin` and `.m3u` multi-disc bundles automatically.
+  - 3-tier classification: binary magic/archive inspection (Wii/GameCube `.iso`, `.rvz`, Mega Drive/PS1 `.bin`, ZIP local file headers) → unique extension match → confirmation sheet for ambiguous formats (`.chd`, `.iso`, `.zip`).
+- **Lossless Metadata Editor & Custom Covers**
+  - Edit display names (Unicode/CJK ready), decoupled scrape titles, genre, rating, release date, developer, publisher, player count, description, and custom cover artwork directly into ES-DE paths.
+- **Built-in Scraper (Libretro Thumbnails, SteamGridDB, IGDB & ScreenScraper)**
+  - Zero-config **Libretro Thumbnails** enabled by default, plus **SteamGridDB**, **IGDB**, and **ScreenScraper** with automatic multi-source fallback, No-Intro/Redump/FBNeo CRC32 DAT matching, and background auto-scraping after ROM import.
+  - Credentials stay strictly local at `~/Library/Application Support/CartridgeBay/scraper_config.json` (`0600`).
+- **Emulator Manager & RetroBat-Style Config Sync**
+  - Detects installed versions and checks upstream releases for **15 standalone emulators + ES-DE**; picks architecture-aware GitHub Release assets (`arm64` / `x86_64` / Universal) with `/releases/latest` 404 fallback, installs (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`), and removes quarantine attributes.
+  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, language sync, and SDL2 controller auto-config across **7 emulators** (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast) with automatic `.cartridgebay.bak` backups and one-click restore.
+  - Built-in **Core & BIOS Health Check** (local-only, zero copyrighted files bundled): checks **9 BIOS/firmware targets** (including PS3 `PS3UPDAT.PUP`) plus installed RetroArch `.dylib` cores, with auto-download of missing cores on launch and official RetroArch asset/font bundles.
+- **Save Manager & iCloud Symlink Sync**
+  - Centralizes **12 save folders across 10 emulators** (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar, Flycast, and Vita3K) with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
+
+---
+
+## Managed Emulators (15 Standalone Emulators + ES-DE)
+
+| Emulator / Frontend | Systems | Version Check | One-Click Install | Config Preset Sync |
 | :--- | :--- | :---: | :---: | :---: |
-| **ES-DE** | 大屏手柄前端 | 本地检测 | 官网下载 | — |
-| **RetroArch** | NES / SNES / GBA / N64 / MD / Arcade 等 | ✅ | ✅ Metal Universal DMG | ✅ `retroarch.cfg` |
-| **Dolphin** | GameCube / Wii | ✅ | 官网下载 | ✅ `Dolphin.ini` / `GFX.ini` |
+| **ES-DE** | Big Picture Frontend | Local | Official page | — |
+| **RetroArch** | NES / SNES / GBA / N64 / MD / Arcade, etc. | ✅ | ✅ Metal Universal DMG | ✅ `retroarch.cfg` |
+| **Dolphin** | GameCube / Wii | ✅ | Official page | ✅ `Dolphin.ini` / `GFX.ini` |
 | **PCSX2** | PlayStation 2 | ✅ | ✅ GitHub Release | ✅ `PCSX2.ini` |
 | **DuckStation** | PlayStation 1 | ✅ | ✅ GitHub Release | ✅ `settings.ini` |
-| **PPSSPP** | PlayStation Portable | ✅ | 官网下载 | ✅ `ppsspp.ini` |
-| **Snes9x** | Super Nintendo（独立版） | ✅ | ✅ GitHub Release | — |
-| **RPCS3** | PlayStation 3 | ✅ | ✅ GitHub Release（按架构选包） | — |
+| **PPSSPP** | PlayStation Portable | ✅ | Official page | ✅ `ppsspp.ini` |
+| **Snes9x** | Super Nintendo (Standalone) | ✅ | ✅ GitHub Release | — |
+| **RPCS3** | PlayStation 3 | ✅ | ✅ GitHub Release (arch-aware) | — |
 | **Cemu** | Wii U | ✅ | ✅ GitHub Release | — |
 | **Azahar** | Nintendo 3DS | ✅ | ✅ GitHub Release | ✅ `qt-config.ini` |
 | **melonDS** | Nintendo DS / DSi | ✅ | ✅ GitHub Release | — |
 | **mGBA** | Game Boy / GBC / GBA | ✅ | ✅ GitHub Release | — |
 | **Flycast** | Dreamcast / NAOMI / Atomiswave | ✅ | ✅ GitHub Release | ✅ `emu.cfg` |
-| **xemu** | Microsoft Xbox（初代） | ✅ | ✅ GitHub Release | — |
-| **ares** | 多机种高精度（NES / SNES / N64 / MD / Saturn / PCE） | ✅ | ✅ GitHub Release | — |
+| **xemu** | Microsoft Xbox (Original) | ✅ | ✅ GitHub Release | — |
+| **ares** | High-accuracy multi-system (NES / SNES / N64 / MD / Saturn / PCE) | ✅ | ✅ GitHub Release | — |
 | **Vita3K** | PlayStation Vita | ✅ | ✅ GitHub Release | — |
 
 ---
 
-## 快速开始
+## Quick Start
 
-### 方式一：Homebrew Cask 安装（推荐）
+### Option 1: Homebrew Cask (Recommended)
 
 ```bash
 brew install --cask BingQueen/tap/cartridgebay
 ```
 
-> Release 流水线会自动生成带 SHA-256 校验值的 `cartridgebay.rb` 并附在每次 Release 附件中；模板见 [`packaging/homebrew/cartridgebay.rb`](packaging/homebrew/cartridgebay.rb)。
+> Every GitHub Release automatically builds and attaches `cartridgebay.rb` with the exact SHA-256 checksum (template at [`packaging/homebrew/cartridgebay.rb`](packaging/homebrew/cartridgebay.rb)).
 
-### 方式二：下载预编译 Universal DMG
+### Option 2: Download Prebuilt Universal DMG
 
-1. 前往 [Releases](https://github.com/BingQueen/CartridgeBay/releases) 或最新 [Actions 构建](https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml) 下载 `CartridgeBay-*.dmg`（支持 Apple Silicon `arm64` 与 Intel `x86_64`，要求 **macOS 14.0+**）。
-2. 将 `CartridgeBay.app` 拖入 `/Applications`。
-3. 本构建为**未公证社区开源构建**（Ad-hoc 签名）。首次打开若被 macOS Gatekeeper 拦截，在终端执行：
+1. Grab `CartridgeBay-*.dmg` from [Releases](https://github.com/BingQueen/CartridgeBay/releases) or the latest [macOS CI workflow run](https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml) (`arm64` + `x86_64`, requires **macOS 14.0+**).
+2. Drag `CartridgeBay.app` into `/Applications`.
+3. Because community builds are currently ad-hoc signed (not notarized), run this once if Gatekeeper blocks first launch:
 
 ```bash
 xattr -cr /Applications/CartridgeBay.app
 ```
 
-### 方式三：在 macOS 本地源码编译
+### Option 3: Build from Source on macOS
 
 ```bash
-# 运行核心库单元测试（SwiftPM）
+# Run core unit tests via SwiftPM
 swift test
 
-# 生成 Xcode 工程并运行应用
-brew install xcodegen   # 如已安装可跳过
+# Generate the Xcode project and open it
+brew install xcodegen   # skip if already installed
 xcodegen generate
 open CartridgeBay.xcodeproj
 ```
 
-### 刮削器 API 凭据配置
+### Scraper Credentials
 
-前往「设置 → 刮削器」填入即可使用：
-- **IGDB (Twitch)**：在 https://dev.twitch.tv 注册免费应用，填入 `Client ID` 与 `Client Secret`。
-- **ScreenScraper**：填入 `Dev ID` 与 `Dev Password`；可选填入个人账号以提升每日请求配额。
+**Libretro Thumbnails** works out of the box with zero configuration. Optionally configure additional sources in **Settings → Scraper**:
+- **SteamGridDB**: Free API key via Steam login at https://www.steamgriddb.com/profile/preferences/api.
+- **IGDB (Twitch)**: Create a free app at https://dev.twitch.tv/console/apps and enter your `Client ID` and `Client Secret`.
+- **ScreenScraper**: Enter your `Dev ID` and `Dev Password` (account credentials optional for higher daily quotas).
 
 ---
 
-## 常用快捷键
+## Keyboard Shortcuts
 
-| 快捷键 | 功能 |
+| Shortcut | Action |
 | :--- | :--- |
-| `⌘I` | 导入 ROM 文件或文件夹 |
-| `⌘E` | 编辑当前选中游戏信息 |
-| `⌘R` | 重新扫描 ROM 与 `gamelist.xml` |
-| `⌘⇧S` | 批量刮削当前视图缺失封面 |
-| `⌘⇧E` | 打开模拟器与配置中心 |
-| `⌘⇧V` | 打开存档管理与 iCloud 云同步 |
-| `⌘⇧B` | 隐藏桌面端并进入 ES-DE 大屏模式 |
-| `⌘⌥I` | 显示 / 隐藏右侧详情栏 |
-| `← ↑ ↓ →` / `Return` | 封面墙方向键移动与回车启动游戏 |
+| `⌘I` | Import ROM files or folders |
+| `⌘E` | Edit selected game metadata |
+| `⌘⌫` | Move selected game(s) to Trash |
+| `⌘R` | Rescan ROMs and `gamelist.xml` |
+| `⌘⇧S` | Scrape missing covers in current view |
+| `⌘⇧E` | Open Emulator & Config Center |
+| `⌘⇧V` | Open Save Manager & iCloud Sync |
+| `⌘⇧B` | Hide desktop window & launch ES-DE Big Picture |
+| `⌘⌥I` | Toggle inspector panel |
+| `← ↑ ↓ →` / `Return` | Navigate cover wall & launch selected game |
 
 ---
 
-## 工程结构
+## Legal Disclaimer
 
-```text
-CartridgeBay/
-├── .github/workflows/
-│   ├── macos-ci.yml                   # Push / PR 持续集成与 DMG 打包
-│   └── release.yml                    # v* 标签自动发布（自动识别 --prerelease）
-├── Config/
-│   ├── Assets.xcassets/               # macOS AppIcon 图标集
-│   ├── Localization/                  # 5 语言本地化（en / zh-Hans / zh-Hant / ja / ko）
-│   ├── Info.plist
-│   └── CartridgeBay.entitlements          # 显式关闭 App Sandbox
-├── docs/assets/icon.png               # README 展示图标
-├── packaging/homebrew/cartridgebay.rb     # Homebrew Cask 模板
-├── Package.swift                      # SwiftPM 配置 (macOS 14+)
-├── project.yml                        # XcodeGen 工程描述
-├── Sources/
-│   ├── CartridgeBayCore/                  # 纯 Foundation 核心库
-│   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 配置同步 / 核心与 BIOS 体检
-│   │   ├── Importing/                 # ROM 魔数识别器 / 成组导入器
-│   │   ├── Models/
-│   │   ├── Parsers/                   # es_settings / es_systems / es_find_rules / gamelist.xml
-│   │   ├── Saves/                     # SaveSyncService（快照备份与 iCloud 符号链接）
-│   │   ├── Scraping/                  # IGDB / ScreenScraper / 标题清洗 / CRC32
-│   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard / AppUpdateChecker
-│   │   └── Support/                   # DemoLibraryGenerator / CartridgeBayLocalization
-│   └── CartridgeBayApp/                   # 原生 SwiftUI 桌面端
-│       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache / GamepadNavigationService
-│       ├── ViewModels/                # LibraryViewModel
-│       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / SaveManager / Settings
-│       └── CartridgeBayApp.swift
-└── Tests/
-    └── CartridgeBayCoreTests/             # XCTest 单元测试套件
-```
-
----
-
-## 合规与免责声明
-
-- CartridgeBay **仅提供本地游戏启动与媒体库管理前端**。
-- 本仓库**不包含、不分发、也不提供**任何游戏 ROM、BIOS、固件、解密密钥或下载源链接。
-- 演示模式数据全部为虚构原创示例条目，不包含受版权保护的第三方商业游戏封面或商标。
-- 项目采用 [MIT License](LICENSE) 开源协议；第三方模拟器与外部 API 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- CartridgeBay is **solely a local game launcher and library manager**.
+- This repository **does not contain, distribute, or link to** any game ROMs, BIOS files, firmware, decryption keys, or copyrighted third-party artwork.
+- Demo Mode uses exclusively fictional original titles.
+- Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream emulator licenses and third-party API notices.

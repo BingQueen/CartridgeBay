@@ -64,8 +64,10 @@ final class PortableWorkspaceTests: XCTestCase {
 
         let paths = ESDEPaths.portablePaths(
             rootDirectory: root,
-            biosDirectoryOverride: customBIOS,
-            emulatorsDirectoryOverride: customEmu,
+            overrides: ESDEPaths.DirectoryOverrides(
+                bios: customBIOS,
+                emulators: customEmu
+            ),
             bundledAppsDirectory: nil
         )
 

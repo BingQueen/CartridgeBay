@@ -103,6 +103,22 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
     public var screenScraperUsername: String
     public var screenScraperPassword: String
 
+    public struct Credentials: Sendable, Equatable {
+        public var steamGridDBAPIKey: String
+        public var igdb: IGDBCredentials
+        public var screenScraper: ScreenScraperCredentials
+
+        public init(
+            steamGridDBAPIKey: String = "",
+            igdb: IGDBCredentials = IGDBCredentials(),
+            screenScraper: ScreenScraperCredentials = ScreenScraperCredentials()
+        ) {
+            self.steamGridDBAPIKey = steamGridDBAPIKey
+            self.igdb = igdb
+            self.screenScraper = screenScraper
+        }
+    }
+
     public init(
         provider: ScraperProviderKind = .libretroThumbnails,
         languagePreference: ScraperLanguagePreference = .defaultLanguageFirst,
@@ -110,9 +126,7 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
         overwriteExistingMetadata: Bool = false,
         autoScrapeAfterImport: Bool = true,
         enableMultiSourceFallback: Bool = true,
-        steamGridDBAPIKey: String = "",
-        igdb: IGDBCredentials = IGDBCredentials(),
-        screenScraper: ScreenScraperCredentials = ScreenScraperCredentials()
+        credentials: Credentials = Credentials()
     ) {
         self.provider = provider
         self.languagePreference = languagePreference
@@ -120,13 +134,13 @@ public struct ScraperConfiguration: Sendable, Codable, Equatable {
         self.overwriteExistingMetadata = overwriteExistingMetadata
         self.autoScrapeAfterImport = autoScrapeAfterImport
         self.enableMultiSourceFallback = enableMultiSourceFallback
-        self.steamGridDBAPIKey = steamGridDBAPIKey
-        self.igdbClientID = igdb.clientID
-        self.igdbClientSecret = igdb.clientSecret
-        self.screenScraperDevID = screenScraper.devID
-        self.screenScraperDevPassword = screenScraper.devPassword
-        self.screenScraperUsername = screenScraper.username
-        self.screenScraperPassword = screenScraper.password
+        self.steamGridDBAPIKey = credentials.steamGridDBAPIKey
+        self.igdbClientID = credentials.igdb.clientID
+        self.igdbClientSecret = credentials.igdb.clientSecret
+        self.screenScraperDevID = credentials.screenScraper.devID
+        self.screenScraperDevPassword = credentials.screenScraper.devPassword
+        self.screenScraperUsername = credentials.screenScraper.username
+        self.screenScraperPassword = credentials.screenScraper.password
     }
 
     private enum CodingKeys: String, CodingKey {

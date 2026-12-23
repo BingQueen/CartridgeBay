@@ -15,24 +15,36 @@ public struct BIOSRequirement: Sendable, Equatable, Identifiable {
     public let isRequired: Bool
     public let officialDownloadPageURL: URL?
 
+    public struct Options: Sendable, Equatable {
+        public var anyFileExtensions: [String]
+        public var officialDownloadPageURL: URL?
+
+        public init(
+            anyFileExtensions: [String] = [],
+            officialDownloadPageURL: URL? = nil
+        ) {
+            self.anyFileExtensions = anyFileExtensions
+            self.officialDownloadPageURL = officialDownloadPageURL
+        }
+    }
+
     public init(
         id: String,
         emulatorName: String,
         title: String,
         relativeDirectoryFromHome: String,
         acceptedFilenames: [String],
-        anyFileExtensions: [String] = [],
         isRequired: Bool,
-        officialDownloadPageURL: URL? = nil
+        options: Options = Options()
     ) {
         self.id = id
         self.emulatorName = emulatorName
         self.title = title
         self.relativeDirectoryFromHome = relativeDirectoryFromHome
         self.acceptedFilenames = acceptedFilenames
-        self.anyFileExtensions = anyFileExtensions
+        self.anyFileExtensions = options.anyFileExtensions
         self.isRequired = isRequired
-        self.officialDownloadPageURL = officialDownloadPageURL
+        self.officialDownloadPageURL = options.officialDownloadPageURL
     }
 }
 
@@ -60,8 +72,8 @@ public enum BIOSCatalog {
             title: "PlayStation 2 BIOS",
             relativeDirectoryFromHome: "Library/Application Support/PCSX2/bios",
             acceptedFilenames: ["scph39001.bin", "scph70012.bin", "scph90001.bin"],
-            anyFileExtensions: [".bin", ".rom"],
-            isRequired: true
+            isRequired: true,
+            options: .init(anyFileExtensions: [".bin", ".rom"])
         ),
         BIOSRequirement(
             id: "rpcs3-ps3",
@@ -70,7 +82,7 @@ public enum BIOSCatalog {
             relativeDirectoryFromHome: "Library/Application Support/rpcs3/dev_flash/vsh/etc",
             acceptedFilenames: ["version.txt", "PS3UPDAT.PUP"],
             isRequired: true,
-            officialDownloadPageURL: URL(string: "https://www.playstation.com/support/hardware/ps3/system-software/")
+            options: .init(officialDownloadPageURL: URL(string: "https://www.playstation.com/support/hardware/ps3/system-software/"))
         ),
         BIOSRequirement(
             id: "retroarch-saturn",

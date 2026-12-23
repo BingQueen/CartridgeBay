@@ -1547,9 +1547,7 @@ final class LibraryViewModel {
         retroArchAssetsTask = Task {
             do {
                 try await downloader.downloadAllAssetBundles { progressText in
-                    Task { @MainActor in
-                        self.retroArchAssetsProgressText = progressText
-                    }
+                    self.reportRetroArchAssetsProgress(progressText)
                 }
                 EmulatorConfigSyncService().syncRetroArchLanguage()
                 biosAuditRevision += 1
@@ -1570,6 +1568,12 @@ final class LibraryViewModel {
         retroArchAssetsTask?.cancel()
         isDownloadingRetroArchAssets = false
         retroArchAssetsProgressText = nil
+    }
+
+    private nonisolated func reportRetroArchAssetsProgress(_ progressText: String) {
+        Task { @MainActor in
+            self.retroArchAssetsProgressText = progressText
+        }
     }
 
     func launchRetroArchApp() {
@@ -2191,12 +2195,14 @@ final class LibraryViewModel {
                 : ESDEPaths.expandTilde(in: trimmedRoot)
             return ESDEPaths.portablePaths(
                 rootDirectory: rootURL,
-                esdeDataDirectoryOverride: dataURL,
-                romsDirectoryOverride: romsURL,
-                mediaDirectoryOverride: mediaURL,
-                esdeAppURLOverride: appURL,
-                biosDirectoryOverride: biosURL,
-                emulatorsDirectoryOverride: emulatorsURL
+                overrides: ESDEPaths.DirectoryOverrides(
+                    esdeData: dataURL,
+                    roms: romsURL,
+                    media: mediaURL,
+                    esdeApp: appURL,
+                    bios: biosURL,
+                    emulators: emulatorsURL
+                )
             )
         case .standard:
             return ESDEPaths.defaultPaths(

@@ -169,7 +169,7 @@ struct SetupWizardSheet: View {
                         currentStep = step
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: isPassed ? "checkmark.circle.fill" : (isActive ? "circle.inset.filled" : "circle"))
+                            Image(systemName: stepIconName(isActive: isActive, isPassed: isPassed))
                                 .font(.caption)
                             Text(step.title)
                                 .font(.caption.weight(isActive ? .semibold : .regular))
@@ -177,7 +177,7 @@ struct SetupWizardSheet: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(isActive ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.08))
-                        .foregroundStyle(isActive ? Color.accentColor : (isPassed ? .primary : .secondary))
+                        .foregroundStyle(stepForegroundColor(isActive: isActive, isPassed: isPassed))
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -188,6 +188,18 @@ struct SetupWizardSheet: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
         .background(.bar)
+    }
+
+    private func stepIconName(isActive: Bool, isPassed: Bool) -> String {
+        if isPassed { return "checkmark.circle.fill" }
+        if isActive { return "circle.inset.filled" }
+        return "circle"
+    }
+
+    private func stepForegroundColor(isActive: Bool, isPassed: Bool) -> Color {
+        if isActive { return Color.accentColor }
+        if isPassed { return .primary }
+        return .secondary
     }
 
     private var footerBar: some View {

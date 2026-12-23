@@ -134,7 +134,7 @@ final class ScraperTests: XCTestCase {
         let provider = IGDBScraperProvider(transport: transport)
         let config = ScraperConfiguration(
             provider: .igdb,
-            igdb: IGDBCredentials(clientID: "cid", clientSecret: "csecret")
+            credentials: .init(igdb: IGDBCredentials(clientID: "cid", clientSecret: "csecret"))
         )
         let game = GameEntry(
             systemName: "snes",
@@ -300,7 +300,7 @@ final class ScraperTests: XCTestCase {
             relativePath: "Chrono Trigger (USA).sfc",
             name: "Chrono Trigger"
         )
-        let config = ScraperConfiguration(provider: .steamGridDB, steamGridDBAPIKey: "test-sgdb-key")
+        let config = ScraperConfiguration(provider: .steamGridDB, credentials: .init(steamGridDBAPIKey: "test-sgdb-key"))
         XCTAssertTrue(config.hasActiveCredentials)
 
         let result = try await provider.scrape(game: game, config: config)
@@ -405,7 +405,7 @@ final class ScraperTests: XCTestCase {
             overwriteExistingMedia: true,
             overwriteExistingMetadata: true,
             enableMultiSourceFallback: true,
-            steamGridDBAPIKey: "fake-key"
+            credentials: .init(steamGridDBAPIKey: "fake-key")
         )
 
         let service = GameScraperService(

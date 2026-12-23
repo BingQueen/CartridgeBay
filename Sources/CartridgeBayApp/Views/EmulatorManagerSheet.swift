@@ -621,10 +621,23 @@ struct EmulatorManagerSheet: View {
     }
 
     private func biosRow(_ result: BIOSCheckResult) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: result.isPresent ? "checkmark.circle.fill" : (result.requirement.isRequired ? "exclamationmark.triangle.fill" : "circle.dashed"))
+        let iconName: String
+        let iconColor: Color
+        if result.isPresent {
+            iconName = "checkmark.circle.fill"
+            iconColor = .green
+        } else if result.requirement.isRequired {
+            iconName = "exclamationmark.triangle.fill"
+            iconColor = .orange
+        } else {
+            iconName = "circle.dashed"
+            iconColor = .secondary
+        }
+
+        return HStack(spacing: 12) {
+            Image(systemName: iconName)
                 .font(.title3)
-                .foregroundStyle(result.isPresent ? .green : (result.requirement.isRequired ? .orange : .secondary))
+                .foregroundStyle(iconColor)
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 3) {

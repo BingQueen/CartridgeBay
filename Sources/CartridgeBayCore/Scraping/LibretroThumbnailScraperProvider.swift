@@ -79,7 +79,7 @@ public final class LibretroThumbnailScraperProvider: MetadataScraperProvider, @u
         "xbox": "Microsoft - Xbox"
     ]
 
-    public func scrape(game: GameEntry, config: ScraperConfiguration) async throws -> ScrapedGameResult {
+    public func scrape(game: GameEntry, config _: ScraperConfiguration) async throws -> ScrapedGameResult {
         let systemKey = game.systemName.lowercased()
         guard let libretroSystem = Self.systemDirectoryMap[systemKey] else {
             throw ScraperError.unsupportedSystem(game.systemName)
@@ -118,11 +118,11 @@ public final class LibretroThumbnailScraperProvider: MetadataScraperProvider, @u
             targets.append(cleanedDisplayName)
             targets.append(rawStem)
 
-            if let entries = try? await fetchBoxartIndex(for: libretroSystem), !entries.isEmpty {
-                if let candidate = Self.bestMatchingFilename(in: entries, targetTitles: targets) {
-                    matchedFileName = candidate
-                    useGitHubMirror = false
-                }
+            if let entries = try? await fetchBoxartIndex(for: libretroSystem),
+               !entries.isEmpty,
+               let candidate = Self.bestMatchingFilename(in: entries, targetTitles: targets) {
+                matchedFileName = candidate
+                useGitHubMirror = false
             }
 
             if matchedFileName == nil {

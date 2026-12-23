@@ -104,30 +104,52 @@ public struct ESDEPaths: Sendable, Equatable {
         )
     }
 
+    public struct DirectoryOverrides: Sendable, Equatable {
+        public var esdeData: URL?
+        public var roms: URL?
+        public var media: URL?
+        public var esdeApp: URL?
+        public var bios: URL?
+        public var emulators: URL?
+        public var saves: URL?
+
+        public init(
+            esdeData: URL? = nil,
+            roms: URL? = nil,
+            media: URL? = nil,
+            esdeApp: URL? = nil,
+            bios: URL? = nil,
+            emulators: URL? = nil,
+            saves: URL? = nil
+        ) {
+            self.esdeData = esdeData
+            self.roms = roms
+            self.media = media
+            self.esdeApp = esdeApp
+            self.bios = bios
+            self.emulators = emulators
+            self.saves = saves
+        }
+    }
+
     /// Creates Portable mode paths rooted at `rootDirectory`, with optional per-directory overrides.
     public static func portablePaths(
         rootDirectory: URL = PortableWorkspaceLayout.defaultRootDirectory(),
-        esdeDataDirectoryOverride: URL? = nil,
-        romsDirectoryOverride: URL? = nil,
-        mediaDirectoryOverride: URL? = nil,
-        esdeAppURLOverride: URL? = nil,
-        biosDirectoryOverride: URL? = nil,
-        emulatorsDirectoryOverride: URL? = nil,
-        savesDirectoryOverride: URL? = nil,
+        overrides: DirectoryOverrides = DirectoryOverrides(),
         bundledAppsDirectory: URL? = BundledAppsLocator.defaultDirectory,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         fileManager: FileManager = .default
     ) -> ESDEPaths {
         let layout = PortableWorkspaceLayout(rootDirectory: rootDirectory)
-        let dataDir = esdeDataDirectoryOverride ?? layout.esdeDataDirectory
-        let romsDir = romsDirectoryOverride ?? layout.romsDirectory
-        let mediaDir = mediaDirectoryOverride ?? dataDir.appendingPathComponent("downloaded_media", isDirectory: true)
-        let biosDir = biosDirectoryOverride ?? layout.biosDirectory
-        let emulatorsDir = emulatorsDirectoryOverride ?? layout.emulatorsDirectory
-        let savesDir = savesDirectoryOverride ?? layout.savesDirectory
+        let dataDir = overrides.esdeData ?? layout.esdeDataDirectory
+        let romsDir = overrides.roms ?? layout.romsDirectory
+        let mediaDir = overrides.media ?? dataDir.appendingPathComponent("downloaded_media", isDirectory: true)
+        let biosDir = overrides.bios ?? layout.biosDirectory
+        let emulatorsDir = overrides.emulators ?? layout.emulatorsDirectory
+        let savesDir = overrides.saves ?? layout.savesDirectory
 
         let resolvedAppURL = resolveESDEAppURL(
-            override: esdeAppURLOverride,
+            override: overrides.esdeApp,
             bundledAppsDirectory: bundledAppsDirectory,
             emulatorsDirectory: emulatorsDir,
             homeDirectory: homeDirectory,

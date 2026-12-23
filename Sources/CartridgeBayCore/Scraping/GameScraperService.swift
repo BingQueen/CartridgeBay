@@ -46,11 +46,12 @@ public struct GameScraperService {
         var workingGame = game
         let hadExplicitScrapeTitle = !(game.scrapeTitle?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         var resolvedDATTitle: String?
-        if !hadExplicitScrapeTitle && fileManager.fileExists(atPath: game.romURL.path) {
-            if let canonical = await datMatcher.lookupCanonicalTitle(for: game), !canonical.isEmpty {
-                workingGame.scrapeTitle = canonical
-                resolvedDATTitle = canonical
-            }
+        if !hadExplicitScrapeTitle,
+           fileManager.fileExists(atPath: game.romURL.path),
+           let canonical = await datMatcher.lookupCanonicalTitle(for: game),
+           !canonical.isEmpty {
+            workingGame.scrapeTitle = canonical
+            resolvedDATTitle = canonical
         }
 
         let scraped = try await scrapeWithCascade(

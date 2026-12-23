@@ -251,12 +251,11 @@ public final class LibretroDATMatcher: @unchecked Sendable {
                 continue
             }
 
-            if let gameName = currentGameName, line.hasPrefix("rom (") {
-                if let crc = extractHexToken(after: " crc ", in: line) {
-                    if map[crc] == nil {
-                        map[crc] = gameName
-                    }
-                }
+            if let gameName = currentGameName,
+               line.hasPrefix("rom ("),
+               let crc = extractHexToken(after: " crc ", in: line),
+               map[crc] == nil {
+                map[crc] = gameName
             }
         }
 

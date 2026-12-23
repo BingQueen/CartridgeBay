@@ -172,7 +172,8 @@ public enum ESFindRulesParser {
                 "RETROARCH": [
                     FindRuleGroup(type: .corepath, entries: [
                         "~/Library/Application Support/RetroArch/cores",
-                        "/Applications/RetroArch.app/Contents/Resources/cores"
+                        "/Applications/RetroArch.app/Contents/Resources/cores",
+                        "~/Applications/RetroArch.app/Contents/Resources/cores"
                     ])
                 ]
             ]

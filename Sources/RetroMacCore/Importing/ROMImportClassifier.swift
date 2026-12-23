@@ -4,6 +4,7 @@ import Foundation
 public enum ClassificationResult: Sendable, Equatable {
     case confident(systemName: String, reason: String)
     case ambiguous(candidates: [String], suggestedSystem: String?, reason: String)
+    case installablePackage(kind: EmulatorPackageKind, reason: String)
     case unsupported(reason: String)
 
     public var defaultSelectedSystem: String? {
@@ -12,7 +13,7 @@ public enum ClassificationResult: Sendable, Equatable {
             return systemName
         case .ambiguous(_, let suggestedSystem, _):
             return suggestedSystem
-        case .unsupported:
+        case .installablePackage, .unsupported:
             return nil
         }
     }
@@ -22,6 +23,8 @@ public enum ClassificationResult: Sendable, Equatable {
         case .confident(_, let reason):
             return reason
         case .ambiguous(_, _, let reason):
+            return reason
+        case .installablePackage(_, let reason):
             return reason
         case .unsupported(let reason):
             return reason
@@ -57,6 +60,17 @@ public struct ImportItem: Sendable, Equatable, Identifiable {
 
     public var allURLs: [URL] {
         [primaryURL] + companionURLs
+    }
+
+    public var installablePackageKind: EmulatorPackageKind? {
+        if case .installablePackage(let kind, _) = classification {
+            return kind
+        }
+        return nil
+    }
+
+    public var isActionable: Bool {
+        selectedSystemName != nil || installablePackageKind != nil
     }
 }
 
@@ -204,6 +218,11 @@ public enum ROMImportClassifier {
         let ext = fileURL.pathExtension.lowercased()
         let dotExt = ext.isEmpty ? "" : ".\(ext)"
         let availableSystemNames = Set(systems.map(\.name))
+
+        // Tier 0: Installable emulator package formats (3DS .cia, PS3 .pkg / .rap)
+        if let pkgKind = PackageInstallService.packageKind(for: fileURL) {
+            return .installablePackage(kind: pkgKind, reason: pkgKind.localizedReason)
+        }
 
         // Tier 1: Magic bytes / archive header inspection
         if let headerResult = classifyByHeader(

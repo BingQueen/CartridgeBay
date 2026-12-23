@@ -487,6 +487,13 @@ struct EmulatorManagerSheet: View {
                 Spacer()
 
                 Button {
+                    viewModel.presentPackageInstallPicker()
+                } label: {
+                    Label(RetroMacL10n.tr("package.installButton", "安装 DLC / CIA…"), systemImage: "shippingbox")
+                }
+                .controlSize(.small)
+
+                Button {
                     let urls = pickBIOSFiles(title: RetroMacL10n.tr("bios.pickTitle", "选择要自动归位的 BIOS 文件"))
                     viewModel.importBIOSFiles(urls, into: nil)
                 } label: {
@@ -659,6 +666,24 @@ struct EmulatorManagerSheet: View {
             }
 
             Spacer()
+
+            if !core.isInstalled {
+                Button {
+                    Task {
+                        await viewModel.downloadRetroArchCore(core.coreFilename)
+                    }
+                } label: {
+                    if viewModel.downloadingCoreFilename == core.coreFilename {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Text(RetroMacL10n.tr("bios.core.download", "下载核心"))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(viewModel.downloadingCoreFilename != nil)
+            }
 
             Text(
                 core.isInstalled

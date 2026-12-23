@@ -6,17 +6,31 @@ public struct LaunchCommand: Sendable, Equatable {
     public let arguments: [String]
     public let workingDirectoryURL: URL?
     public let emulatorLabel: String
+    /// Label of the originally preferred command when it was unavailable and another command was used instead.
+    public let fallbackFromLabel: String?
 
     public init(
         executableURL: URL,
         arguments: [String],
         workingDirectoryURL: URL? = nil,
-        emulatorLabel: String
+        emulatorLabel: String,
+        fallbackFromLabel: String? = nil
     ) {
         self.executableURL = executableURL
         self.arguments = arguments
         self.workingDirectoryURL = workingDirectoryURL
         self.emulatorLabel = emulatorLabel
+        self.fallbackFromLabel = fallbackFromLabel
+    }
+
+    func withFallback(from label: String) -> LaunchCommand {
+        LaunchCommand(
+            executableURL: executableURL,
+            arguments: arguments,
+            workingDirectoryURL: workingDirectoryURL,
+            emulatorLabel: emulatorLabel,
+            fallbackFromLabel: label
+        )
     }
 }
 
@@ -29,15 +43,28 @@ public enum LaunchCommandError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noCommandConfigured(let system):
-            return "No emulator launch command is configured for system '\(system)'."
+            return RetroMacL10n.fmt("error.launch.noCommand", "机种「%@」没有配置模拟器启动命令。", system)
         case .emptyCommand:
-            return "The selected emulator command template is empty."
+            return RetroMacL10n.tr("error.launch.emptyCommand", "所选模拟器的启动命令为空。")
         case .emulatorNotFound(let placeholder, let searchedPaths):
-            let hint = searchedPaths.isEmpty ? "No candidate paths in es_find_rules.xml." : "Searched: \(searchedPaths.joined(separator: ", "))"
-            return "Could not find emulator for \(placeholder). \(hint)"
-        case .coreNotFound(let placeholder, let coreName, let searchedPaths):
-            let hint = searchedPaths.isEmpty ? "No core paths in es_find_rules.xml." : "Searched: \(searchedPaths.joined(separator: ", "))"
-            return "Could not find core '\(coreName)' for \(placeholder). \(hint)"
+            let name = placeholder
+                .replacingOccurrences(of: "%EMULATOR_", with: "")
+                .replacingOccurrences(of: "%", with: "")
+            let hint = searchedPaths.prefix(4).joined(separator: "\n")
+            return RetroMacL10n.fmt(
+                "error.launch.emulatorNotFound",
+                "未找到模拟器 %@，请先在「模拟器」中心安装。\n已查找：\n%@",
+                name,
+                hint
+            )
+        case .coreNotFound(_, let coreName, let searchedPaths):
+            let hint = searchedPaths.prefix(4).joined(separator: "\n")
+            return RetroMacL10n.fmt(
+                "error.launch.coreNotFound",
+                "未找到 RetroArch 核心「%@」。可在 RetroArch → 在线更新 → 核心下载器中下载，或在「模拟器 → 核心与 BIOS」中一键下载。\n已查找：\n%@",
+                coreName,
+                hint
+            )
         }
     }
 }
@@ -92,10 +119,44 @@ public struct LaunchCommandBuilder {
         paths: ESDEPaths,
         commandOverride: EmulatorCommand? = nil
     ) throws -> LaunchCommand {
-        guard let command = commandOverride ?? system.defaultCommand(preferredLabel: game.altEmulator) else {
+        if let commandOverride {
+            return try build(command: commandOverride, for: game, findRules: findRules, paths: paths)
+        }
+        guard let preferred = system.defaultCommand(preferredLabel: game.altEmulator) else {
             throw LaunchCommandError.noCommandConfigured(system: system.fullName)
         }
 
+        do {
+            return try build(command: preferred, for: game, findRules: findRules, paths: paths)
+        } catch let primaryError as LaunchCommandError {
+            // Only missing emulators / cores are recoverable by trying the system's alternative commands
+            // (e.g. a different RetroArch core or a standalone emulator that is actually installed).
+            switch primaryError {
+            case .emulatorNotFound, .coreNotFound:
+                break
+            case .noCommandConfigured, .emptyCommand:
+                throw primaryError
+            }
+            for candidate in system.commands where candidate != preferred {
+                if let resolved = try? build(command: candidate, for: game, findRules: findRules, paths: paths) {
+                    return resolved.withFallback(from: preferred.label)
+                }
+            }
+            throw primaryError
+        }
+    }
+
+    /// Resolves a `%EMULATOR_<NAME>%` placeholder name (e.g. `AZAHAR`, `RPCS3`) to an executable on disk.
+    public func resolveEmulatorExecutable(named name: String, findRules: FindRuleSet) throws -> URL {
+        try resolveEmulator(name: name, findRules: findRules)
+    }
+
+    private func build(
+        command: EmulatorCommand,
+        for game: GameEntry,
+        findRules: FindRuleSet,
+        paths: ESDEPaths
+    ) throws -> LaunchCommand {
         let rawTokens = tokenize(command.template)
         guard !rawTokens.isEmpty else {
             throw LaunchCommandError.emptyCommand

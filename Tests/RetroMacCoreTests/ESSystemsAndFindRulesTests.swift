@@ -160,4 +160,35 @@ final class ESSystemsAndFindRulesTests: XCTestCase {
             XCTAssertFalse(system.commands.isEmpty, "System \(system.name) must have at least one launch command")
         }
     }
+
+    func testBundledSystemsDirectoryPrefersOfficialDoubleResourcesPath() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory
+            .appendingPathComponent("retromac-bundled-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let esdeApp = tempRoot.appendingPathComponent("ES-DE.app", isDirectory: true)
+        let officialDir = esdeApp.appendingPathComponent("Contents/Resources/resources/systems/macos", isDirectory: true)
+        let legacyDir = esdeApp.appendingPathComponent("Contents/Resources/systems/macos", isDirectory: true)
+
+        let paths = ESDEPaths(
+            esdeDataDirectory: tempRoot.appendingPathComponent("ES-DE"),
+            romsDirectory: tempRoot.appendingPathComponent("ROMs"),
+            mediaDirectory: tempRoot.appendingPathComponent("ES-DE/downloaded_media"),
+            esdeAppURL: esdeApp
+        )
+
+        // When neither exists, defaults to official layout
+        XCTAssertEqual(paths.bundledSystemsDirectory, officialDir.standardizedFileURL)
+
+        // When only legacy layout exists, falls back to legacy
+        try fm.createDirectory(at: legacyDir, withIntermediateDirectories: true)
+        try Data("<systemList />".utf8).write(to: legacyDir.appendingPathComponent("es_systems.xml"))
+        XCTAssertEqual(paths.bundledSystemsDirectory, legacyDir.standardizedFileURL)
+
+        // When official layout also exists, prefers official
+        try fm.createDirectory(at: officialDir, withIntermediateDirectories: true)
+        try Data("<systemList />".utf8).write(to: officialDir.appendingPathComponent("es_systems.xml"))
+        XCTAssertEqual(paths.bundledSystemsDirectory, officialDir.standardizedFileURL)
+    }
 }

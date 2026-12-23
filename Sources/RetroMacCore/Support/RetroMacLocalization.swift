@@ -33,6 +33,47 @@ public enum AppLanguage: String, Sendable, CaseIterable, Identifiable, Codable {
     public var lprojName: String? {
         self == .system ? nil : rawValue
     }
+
+    /// Corresponding ES-DE `ApplicationLanguage` value written to `es_settings.xml`.
+    public var esdeLanguageCode: String {
+        switch self {
+        case .zhHans:
+            return "zh_CN"
+        case .zhHant:
+            return "zh_TW"
+        case .en:
+            return "en_US"
+        case .ja:
+            return "ja_JP"
+        case .ko:
+            return "ko_KR"
+        case .system:
+            return Self.esdeLanguageCode(forPreferredLanguages: Locale.preferredLanguages)
+        }
+    }
+
+    /// Maps an ordered list of BCP-47 preferred language identifiers to an ES-DE `ApplicationLanguage` code.
+    public static func esdeLanguageCode(forPreferredLanguages languages: [String]) -> String {
+        for raw in languages {
+            let tag = raw.lowercased().replacingOccurrences(of: "_", with: "-")
+            if tag.hasPrefix("zh-hans") || tag.hasPrefix("zh-cn") || tag.hasPrefix("zh-sg") {
+                return "zh_CN"
+            }
+            if tag.hasPrefix("zh-hant") || tag.hasPrefix("zh-tw") || tag.hasPrefix("zh-hk") || tag.hasPrefix("zh-mo") {
+                return "zh_TW"
+            }
+            if tag.hasPrefix("ja") {
+                return "ja_JP"
+            }
+            if tag.hasPrefix("ko") {
+                return "ko_KR"
+            }
+            if tag.hasPrefix("en") {
+                return "en_US"
+            }
+        }
+        return "automatic"
+    }
 }
 
 /// Thread-safe localization resolver backed by macOS `.lproj/Localizable.strings` bundles.

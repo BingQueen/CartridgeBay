@@ -5,15 +5,19 @@ public struct ESDESettings: Sendable, Equatable {
     public var romDirectoryRaw: String?
     public var mediaDirectoryRaw: String?
     public var alternativeEmulators: [String: String]
+    /// Raw `ApplicationLanguage` value (e.g. `automatic`, `zh_CN`), or `nil` when absent.
+    public var applicationLanguageRaw: String?
 
     public init(
         romDirectoryRaw: String? = nil,
         mediaDirectoryRaw: String? = nil,
-        alternativeEmulators: [String: String] = [:]
+        alternativeEmulators: [String: String] = [:],
+        applicationLanguageRaw: String? = nil
     ) {
         self.romDirectoryRaw = romDirectoryRaw
         self.mediaDirectoryRaw = mediaDirectoryRaw
         self.alternativeEmulators = alternativeEmulators
+        self.applicationLanguageRaw = applicationLanguageRaw
     }
 }
 
@@ -209,12 +213,30 @@ public struct ESDEPaths: Sendable, Equatable {
         esdeDataDirectory.appendingPathComponent("custom_systems", isDirectory: true)
     }
 
-    public var bundledSystemsDirectory: URL {
-        esdeAppURL
+    /// Candidate locations of ES-DE's bundled macOS system definitions, in priority order.
+    /// Official ES-DE builds ship them in `Contents/Resources/resources/systems/macos`;
+    /// the shorter legacy layout is kept as a fallback for custom builds.
+    public var bundledSystemsDirectoryCandidates: [URL] {
+        let resourcesDir = esdeAppURL
             .appendingPathComponent("Contents", isDirectory: true)
             .appendingPathComponent("Resources", isDirectory: true)
-            .appendingPathComponent("systems", isDirectory: true)
-            .appendingPathComponent("macos", isDirectory: true)
+        return [
+            resourcesDir
+                .appendingPathComponent("resources", isDirectory: true)
+                .appendingPathComponent("systems", isDirectory: true)
+                .appendingPathComponent("macos", isDirectory: true),
+            resourcesDir
+                .appendingPathComponent("systems", isDirectory: true)
+                .appendingPathComponent("macos", isDirectory: true)
+        ]
+    }
+
+    public var bundledSystemsDirectory: URL {
+        let candidates = bundledSystemsDirectoryCandidates
+        let fileManager = FileManager.default
+        return candidates.first { dir in
+            fileManager.fileExists(atPath: dir.appendingPathComponent("es_systems.xml", isDirectory: false).path)
+        } ?? candidates[0]
     }
 
     public var bundledSystemsXMLURL: URL {

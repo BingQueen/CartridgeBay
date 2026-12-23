@@ -205,4 +205,75 @@ final class LaunchCommandBuilderTests: XCTestCase {
             ["-cfg", "/Applications/DuckStation.app/Contents/MacOS/custom.ini", "/Users/tester/ROMs/psx/Echo.chd"]
         )
     }
+
+    func testFallsBackToAlternativeCommandWhenPreferredCoreMissing() throws {
+        let existingFiles: Set<String> = [
+            "/Applications/RetroArch.app",
+            "/Applications/RetroArch.app/Contents/MacOS/RetroArch",
+            "/Users/tester/Library/Application Support/RetroArch/cores/fceumm_libretro.dylib"
+        ]
+        let existingDirs: Set<String> = ["/Applications/RetroArch.app"]
+
+        let builder = LaunchCommandBuilder(
+            homeDirectory: home,
+            searchPaths: [],
+            fileExists: { existingFiles.contains($0) },
+            isDirectory: { existingDirs.contains($0) }
+        )
+
+        let system = GameSystem(
+            name: "nes",
+            fullName: "NES",
+            romDirectory: paths.romsDirectory.appendingPathComponent("nes"),
+            extensions: [".nes"],
+            commands: [
+                EmulatorCommand(
+                    label: "RetroArch Mesen",
+                    template: "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mesen_libretro.dylib %ROM%"
+                ),
+                EmulatorCommand(
+                    label: "RetroArch FCEUmm",
+                    template: "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/fceumm_libretro.dylib %ROM%"
+                )
+            ]
+        )
+        let game = GameEntry(
+            systemName: "nes",
+            romURL: paths.romsDirectory.appendingPathComponent("nes/Sample.nes"),
+            relativePath: "Sample.nes",
+            name: "Sample"
+        )
+
+        let command = try builder.build(
+            for: game,
+            system: system,
+            findRules: ESFindRulesParser.builtInFallbackRules(),
+            paths: paths
+        )
+
+        XCTAssertEqual(command.emulatorLabel, "RetroArch FCEUmm")
+        XCTAssertEqual(command.fallbackFromLabel, "RetroArch Mesen")
+        XCTAssertEqual(
+            command.arguments,
+            [
+                "-L",
+                "/Users/tester/Library/Application Support/RetroArch/cores/fceumm_libretro.dylib",
+                "/Users/tester/ROMs/nes/Sample.nes"
+            ]
+        )
+    }
+
+    func testRetroArchCoreDownloaderValidationAndURL() {
+        XCTAssertTrue(RetroArchCoreDownloader.isValidCoreFilename("snes9x_libretro.dylib"))
+        XCTAssertFalse(RetroArchCoreDownloader.isValidCoreFilename("../evil_libretro.dylib"))
+        XCTAssertFalse(RetroArchCoreDownloader.isValidCoreFilename("snes9x.dylib"))
+        XCTAssertFalse(RetroArchCoreDownloader.isValidCoreFilename("_libretro.dylib"))
+
+        let url = RetroArchCoreDownloader.downloadURL(coreFilename: "snes9x_libretro.dylib", architecture: "arm64")
+        XCTAssertEqual(
+            url?.absoluteString,
+            "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/snes9x_libretro.dylib.zip"
+        )
+        XCTAssertNil(RetroArchCoreDownloader.downloadURL(coreFilename: "../bad_libretro.dylib", architecture: "arm64"))
+    }
 }

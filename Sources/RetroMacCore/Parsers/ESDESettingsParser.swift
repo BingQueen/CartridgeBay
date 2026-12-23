@@ -38,6 +38,8 @@ public enum ESDESettingsParser {
                 settings.romDirectoryRaw = value.isEmpty ? nil : value
             case "MediaDirectory":
                 settings.mediaDirectoryRaw = value.isEmpty ? nil : value
+            case "ApplicationLanguage":
+                settings.applicationLanguageRaw = value.isEmpty ? nil : value
             default:
                 if name.hasPrefix("AlternativeEmulator_") {
                     let systemName = String(name.dropFirst("AlternativeEmulator_".count))
@@ -48,6 +50,70 @@ public enum ESDESettingsParser {
             }
         }
         return settings
+    }
+
+    /// Updates or inserts `<string name="..." value="..." />` in ES-DE's rootless `es_settings.xml`.
+    public static func upsertStringSetting(
+        name: String,
+        value: String,
+        at fileURL: URL,
+        fileManager: FileManager = .default
+    ) throws {
+        let existing: String
+        if fileManager.fileExists(atPath: fileURL.path) {
+            existing = try String(contentsOf: fileURL, encoding: .utf8)
+        } else {
+            existing = ""
+        }
+
+        let updated = upsertingStringSetting(in: existing, name: name, value: value)
+        let parent = fileURL.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: parent.path) {
+            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+        }
+        try Data(updated.utf8).write(to: fileURL, options: .atomic)
+    }
+
+    /// Pure-string helper that updates or appends a `<string>` setting while preserving comments and formatting.
+    public static func upsertingStringSetting(
+        in xmlString: String,
+        name: String,
+        value: String
+    ) -> String {
+        let escapedValue = escapeXMLAttribute(value)
+        let newLine = "<string name=\"\(name)\" value=\"\(escapedValue)\" />"
+
+        let trimmed = xmlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "<?xml version=\"1.0\"?>\n\(newLine)\n"
+        }
+
+        let escapedName = NSRegularExpression.escapedPattern(for: name)
+        let pattern = #"<string\s+name\s*=\s*["']\#(escapedName)["']\s+value\s*=\s*["'][^"']*["']\s*/>"#
+        if let regex = try? NSRegularExpression(pattern: pattern, options: []) {
+            let fullRange = NSRange(xmlString.startIndex..<xmlString.endIndex, in: xmlString)
+            if regex.firstMatch(in: xmlString, options: [], range: fullRange) != nil {
+                return regex.stringByReplacingMatches(
+                    in: xmlString,
+                    options: [],
+                    range: fullRange,
+                    withTemplate: NSRegularExpression.escapedTemplate(for: newLine)
+                )
+            }
+        }
+
+        if xmlString.hasSuffix("\n") {
+            return "\(xmlString)\(newLine)\n"
+        }
+        return "\(xmlString)\n\(newLine)\n"
+    }
+
+    private static func escapeXMLAttribute(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     private static func stripXMLDeclaration(from string: String) -> String {

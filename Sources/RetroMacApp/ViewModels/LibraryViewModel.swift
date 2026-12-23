@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import RetroMacCore
+import UniformTypeIdentifiers
 
 enum SidebarFilter: Hashable, Identifiable {
     case allGames
@@ -71,6 +72,7 @@ final class LibraryViewModel {
             UserDefaults.standard.set(appLanguage.rawValue, forKey: DefaultsKey.appLanguage)
             RetroMacL10n.shared.language = appLanguage
             localizationRevision += 1
+            syncESDELanguageIfWritable()
         }
     }
 
@@ -193,6 +195,7 @@ final class LibraryViewModel {
     var emulatorPresetProfile: EmulatorPresetProfile
     var configSyncRevision: Int = 0
     var biosAuditRevision: Int = 0
+    var downloadingCoreFilename: String?
 
     // V4: Keyboard / gamepad navigation, app updates & save cloud sync
     var coverGridColumnCount: Int = 4
@@ -531,9 +534,24 @@ final class LibraryViewModel {
                 findRules: findRules,
                 paths: paths
             )
-            try launchService.launch(game: game, command: command) { [weak self] endedGame, elapsed in
-                self?.recordPlaySession(for: endedGame, duration: elapsed)
+            if let fallbackFrom = command.fallbackFromLabel {
+                statusMessage = RetroMacL10n.fmt(
+                    "status.launchFallback",
+                    "「%@」不可用，已自动切换为「%@」启动",
+                    fallbackFrom,
+                    command.emulatorLabel
+                )
             }
+            try launchService.launch(
+                game: game,
+                command: command,
+                onSessionEnded: { [weak self] endedGame, elapsed in
+                    self?.recordPlaySession(for: endedGame, duration: elapsed)
+                },
+                onLaunchFailed: { [weak self] _, message in
+                    self?.alertMessage = message
+                }
+            )
         } catch {
             alertMessage = error.localizedDescription
         }
@@ -657,6 +675,22 @@ final class LibraryViewModel {
         prepareImport(from: panel.urls)
     }
 
+    func presentPackageInstallPicker() {
+        let panel = NSOpenPanel()
+        panel.title = RetroMacL10n.tr("package.pickerTitle", "选择要安装的 DLC / 补丁 / CIA 包文件")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = EmulatorPackageKind.allCases.compactMap {
+            UTType(filenameExtension: $0.fileExtension)
+        }
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        if isEmulatorManagerPresented {
+            isEmulatorManagerPresented = false
+        }
+        prepareImport(from: panel.urls)
+    }
+
     func prepareImport(from urls: [URL]) {
         guard !urls.isEmpty else { return }
         if isDemoMode {
@@ -687,13 +721,24 @@ final class LibraryViewModel {
     ) async {
         isImporting = true
         let activeSystems = systems
-        let result = await Task.detached(priority: .userInitiated) {
-            ROMImporter.importItems(
-                items,
-                systems: activeSystems,
-                mode: mode,
-                collisionPolicy: collisionPolicy
-            )
+        let activeFindRules = findRules
+        let extraAppDirs = makeLaunchCommandBuilder().additionalAppDirectories
+        let packageURLs = items.filter { $0.installablePackageKind != nil }.map(\.primaryURL)
+        let romItems = items.filter { $0.installablePackageKind == nil }
+
+        let (result, packageOutcome) = await Task.detached(priority: .userInitiated) {
+            let romResult = romItems.isEmpty
+                ? ROMImportResult()
+                : ROMImporter.importItems(
+                    romItems,
+                    systems: activeSystems,
+                    mode: mode,
+                    collisionPolicy: collisionPolicy
+                )
+            let pkgResult = packageURLs.isEmpty
+                ? PackageInstallOutcome()
+                : PackageInstallService(additionalAppDirectories: extraAppDirs).install(files: packageURLs, findRules: activeFindRules)
+            return (romResult, pkgResult)
         }.value
 
         isImporting = false
@@ -702,16 +747,33 @@ final class LibraryViewModel {
 
         await loadLibrary()
 
-        if result.failedItems.isEmpty {
-            statusMessage = RetroMacL10n.fmt("status.importDone", "导入完成：新增 %d 款，跳过 %d 款", result.importedCount, result.skippedCount)
+        let totalImported = result.importedCount + packageOutcome.installedFiles.count
+        let totalSkipped = result.skippedCount
+        let allFailures = result.failedItems + packageOutcome.failures
+
+        if allFailures.isEmpty {
+            if !packageOutcome.installedFiles.isEmpty && romItems.isEmpty {
+                statusMessage = RetroMacL10n.fmt(
+                    "status.packageInstallDone",
+                    "已安装 %d 个包文件",
+                    packageOutcome.installedFiles.count
+                )
+            } else {
+                statusMessage = RetroMacL10n.fmt(
+                    "status.importDone",
+                    "导入完成：新增 %d 款，跳过 %d 款",
+                    totalImported,
+                    totalSkipped
+                )
+            }
         } else {
-            let firstErrors = result.failedItems.prefix(3).map { "\($0.fileName)：\($0.reason)" }.joined(separator: "\n")
+            let firstErrors = allFailures.prefix(3).map { "\($0.fileName)：\($0.reason)" }.joined(separator: "\n")
             alertMessage = RetroMacL10n.fmt(
                 "alert.importPartialFail",
                 "导入完成 %d 款，跳过 %d 款，失败 %d 款：\n%@",
-                result.importedCount,
-                result.skippedCount,
-                result.failedItems.count,
+                totalImported,
+                totalSkipped,
+                allFailures.count,
                 firstErrors
             )
         }
@@ -1122,6 +1184,26 @@ final class LibraryViewModel {
         NSWorkspace.shared.open(target)
     }
 
+    func downloadRetroArchCore(_ coreFilename: String) async {
+        guard downloadingCoreFilename == nil else { return }
+        let targetDir = makeBIOSAuditService()
+            .retroArchCoreDirectories(findRules: findRules)
+            .first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/RetroArch/cores", isDirectory: true)
+
+        downloadingCoreFilename = coreFilename
+        defer { downloadingCoreFilename = nil }
+
+        do {
+            try await RetroArchCoreDownloader().download(coreFilename: coreFilename, into: targetDir)
+            biosAuditRevision += 1
+            statusMessage = RetroMacL10n.fmt("status.coreDownloaded", "已下载 RetroArch 核心：%@", coreFilename)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
     func launchRetroArchApp() {
         guard let descriptor = EmulatorCatalog.descriptor(id: "retroarch") else { return }
         let status = makeEmulatorUpdateChecker().inspectLocal(descriptor: descriptor)
@@ -1278,9 +1360,19 @@ final class LibraryViewModel {
 
     // MARK: - ES-DE & Finder
 
+    func syncESDELanguageIfWritable() {
+        guard !isESDERunning, !isDemoMode else { return }
+        try? ESDESettingsParser.upsertStringSetting(
+            name: "ApplicationLanguage",
+            value: appLanguage.esdeLanguageCode,
+            at: paths.settingsFileURL
+        )
+    }
+
     func launchBigPicture() {
         Task {
             do {
+                syncESDELanguageIfWritable()
                 try await processMonitor.launchESDE(
                     at: paths.esdeAppURL,
                     esdeDataDirectory: paths.esdeDataDirectory,

@@ -206,4 +206,76 @@ final class ROMImportClassifierTests: XCTestCase {
         XCTAssertEqual(second.importedCount, 0)
         XCTAssertEqual(second.skippedCount, 1)
     }
+
+    func testClassifiesAndPlansEmulatorPackages() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("retromac-pkg-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: temp) }
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+
+        let systems = makeSystems(baseDir: temp)
+        let cia = temp.appendingPathComponent("Update.cia")
+        let pkg = temp.appendingPathComponent("DLC.pkg")
+        let rap = temp.appendingPathComponent("GAME.rap")
+        try Data("cia".utf8).write(to: cia)
+        try Data("pkg".utf8).write(to: pkg)
+        try Data("rap".utf8).write(to: rap)
+
+        guard case .installablePackage(let ciaKind, _) = ROMImportClassifier.classify(fileURL: cia, systems: systems) else {
+            return XCTFail("Expected .cia to classify as installablePackage")
+        }
+        XCTAssertEqual(ciaKind, .cia3DS)
+
+        guard case .installablePackage(let pkgKind, _) = ROMImportClassifier.classify(fileURL: pkg, systems: systems) else {
+            return XCTFail("Expected .pkg to classify as installablePackage")
+        }
+        XCTAssertEqual(pkgKind, .pkgPS3)
+
+        guard case .installablePackage(let rapKind, _) = ROMImportClassifier.classify(fileURL: rap, systems: systems) else {
+            return XCTFail("Expected .rap to classify as installablePackage")
+        }
+        XCTAssertEqual(rapKind, .rapPS3)
+
+        let fakeHome = temp.appendingPathComponent("home", isDirectory: true)
+        let existingFiles: Set<String> = [
+            "/Applications/Azahar.app",
+            "/Applications/Azahar.app/Contents/MacOS/Azahar",
+            "/Applications/RPCS3.app",
+            "/Applications/RPCS3.app/Contents/MacOS/RPCS3"
+        ]
+        let existingDirs: Set<String> = [
+            "/Applications/Azahar.app",
+            "/Applications/RPCS3.app"
+        ]
+        let builder = LaunchCommandBuilder(
+            homeDirectory: fakeHome,
+            searchPaths: [],
+            fileExists: { existingFiles.contains($0) },
+            isDirectory: { existingDirs.contains($0) }
+        )
+        let service = PackageInstallService(homeDirectory: fakeHome)
+        let rules = ESFindRulesParser.builtInFallbackRules()
+
+        let ciaPlan = try service.buildPlan(for: cia, findRules: rules, commandBuilder: builder)
+        XCTAssertEqual(
+            ciaPlan.action,
+            .cliInstall(
+                executableURL: URL(fileURLWithPath: "/Applications/Azahar.app/Contents/MacOS/Azahar"),
+                arguments: ["-i", cia.standardizedFileURL.path]
+            )
+        )
+
+        let pkgPlan = try service.buildPlan(for: pkg, findRules: rules, commandBuilder: builder)
+        XCTAssertEqual(
+            pkgPlan.action,
+            .cliInstall(
+                executableURL: URL(fileURLWithPath: "/Applications/RPCS3.app/Contents/MacOS/RPCS3"),
+                arguments: ["--installpkg", pkg.standardizedFileURL.path]
+            )
+        )
+
+        try service.install(fileURL: rap, findRules: rules, fileManager: fm, commandBuilder: builder)
+        let copiedRap = service.rpcs3ExdataDirectory().appendingPathComponent("GAME.rap")
+        XCTAssertTrue(fm.fileExists(atPath: copiedRap.path))
+    }
 }

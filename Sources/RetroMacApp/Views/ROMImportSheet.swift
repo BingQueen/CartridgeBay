@@ -15,7 +15,7 @@ struct ROMImportSheet: View {
     }
 
     private var importableCount: Int {
-        items.filter { $0.selectedSystemName != nil }.count
+        items.filter(\.isActionable).count
     }
 
     var body: some View {
@@ -64,19 +64,28 @@ struct ROMImportSheet: View {
 
                         Spacer()
 
-                        Picker(RetroMacL10n.tr("import.targetSystem", "目标机种"), selection: Binding(
-                            get: { items[index].selectedSystemName ?? "" },
-                            set: { newValue in
-                                items[index].selectedSystemName = newValue.isEmpty ? nil : newValue
+                        if let pkgKind = item.installablePackageKind {
+                            Text(RetroMacL10n.fmt("package.installTarget", "安装至 %@", pkgKind.targetEmulatorLabel))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.blue)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color.blue.opacity(0.12), in: Capsule())
+                        } else {
+                            Picker(RetroMacL10n.tr("import.targetSystem", "目标机种"), selection: Binding(
+                                get: { items[index].selectedSystemName ?? "" },
+                                set: { newValue in
+                                    items[index].selectedSystemName = newValue.isEmpty ? nil : newValue
+                                }
+                            )) {
+                                Text(RetroMacL10n.tr("common.skip", "跳过")).tag("")
+                                ForEach(viewModel.systems) { system in
+                                    Text("\(system.fullName) (\(system.name))").tag(system.name)
+                                }
                             }
-                        )) {
-                            Text(RetroMacL10n.tr("common.skip", "跳过")).tag("")
-                            ForEach(viewModel.systems) { system in
-                                Text("\(system.fullName) (\(system.name))").tag(system.name)
-                            }
+                            .labelsHidden()
+                            .frame(width: 210)
                         }
-                        .labelsHidden()
-                        .frame(width: 210)
                     }
                     .padding(.vertical, 4)
                 }
@@ -146,6 +155,11 @@ struct ROMImportSheet: View {
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.orange)
                 .help(RetroMacL10n.tr("import.badge.ambiguousHelp", "多个机种匹配，请手动确认"))
+        case .installablePackage:
+            Label(RetroMacL10n.tr("import.badge.package", "安装包"), systemImage: "shippingbox.fill")
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.blue)
+                .help(RetroMacL10n.tr("import.badge.packageHelp", "将直接安装到对应模拟器（非 ROM 文件夹）"))
         case .unsupported:
             Label(RetroMacL10n.tr("import.badge.unsupported", "不支持"), systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.iconOnly)

@@ -34,6 +34,10 @@ struct RetroMacApp: App {
                 }
                 .keyboardShortcut("i", modifiers: .command)
 
+                Button(RetroMacL10n.tr("menu.installPackage", "安装 DLC / 补丁 / CIA 包…")) {
+                    viewModel.presentPackageInstallPicker()
+                }
+
                 Button(RetroMacL10n.tr("menu.editGame", "编辑选中游戏…")) {
                     if let selected = viewModel.selectedGame {
                         viewModel.editingGame = selected

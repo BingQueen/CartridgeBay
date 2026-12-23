@@ -199,9 +199,10 @@ jobs:
           ### 版本说明
 
           RetroMac \`${TAG_NAME}\` 更新亮点：
-          - **彻底解决 GitHub API 403 限流**：模拟器版本与下载检测新增第三层公开网页回退（\`releases.atom\` + \`expanded_assets\`），即使在共享代理下且无 Homebrew Cask（如 Vita3K）也能顺畅一键下载安装。
-          - **带版本号的模拟器包识别与自动规范命名**：修复如 \`PCSX2-v2.2.0.app\` 等带版本号后缀的 \`.app\` 检测不到的问题；一键安装时自动规范为标准包名（如 \`PCSX2.app\`），同时兼容识别已下载的带版本号包。
-          - **单主窗口体验优化**：主界面改为原生单窗口模式（\`Window\`），避免误开多个重复窗口导致状态同步干扰或弹窗冲突。
+          - **RetroArch 启动修复与一键核心下载**：修复 ES-DE 内置规则路径（\`Contents/Resources/resources/systems/macos\`），补充用户目录核心查找路径，默认核心缺失时自动回退至可用核心/独立模拟器，捕获启动秒退 \`stderr\` 报错详情，并在「模拟器 → 核心与 BIOS」中支持一键下载官方 libretro 核心。
+          - **支持安装 DLC / 补丁 / 3DS \`.cia\` & PS3 \`.pkg\` / \`.rap\` 包文件**：拖入封面墙或从菜单选择即可自动识别为安装包，通过 Azahar（\`-i\`）或 RPCS3（\`--installpkg\`）安装，\`.rap\` 授权文件自动复制到 \`exdata\` 目录并优先处理（兼容便携模式）。
+          - **ES-DE 大屏模式自动同步界面语言**：切换语言或启动大屏模式前自动无损写入 \`es_settings.xml\` 中的 \`ApplicationLanguage\`。
+          - **完善 5 语言本地化与手动下载提示**：补齐全部 507 项 5 语言本地化翻译（简体中文 / 繁體中文 / English / 日本語 / 한국어），模拟器自动安装失败时提供官方下载直链。
 
           已通过 \`macos-15\` CI 全部单元测试与 Universal 构建校验，欢迎在 Issues 提交体验问题。
 
@@ -218,9 +219,10 @@ jobs:
           ### Release Notes (English)
 
           Highlights in RetroMac \`${TAG_NAME}\`:
-          - **Rate-Limit-Free GitHub Release Fallback**: Added a third-tier public web fallback (\`releases.atom\` + \`expanded_assets\`) for emulator checks and one-click installs, ensuring even non-Cask emulators like Vita3K install reliably under GitHub API 403 rate limits.
-          - **Versioned \`.app\` Bundle Detection & Canonical Naming**: Fixed detection of version-suffixed emulator bundles (e.g., \`PCSX2-v2.2.0.app\`) in both Emulator Manager and game launching, and normalized newly installed bundles to canonical names (e.g., \`PCSX2.app\`).
-          - **Single Main Window**: Switched the main scene to a native macOS single-window \`Window\` to prevent accidental duplicate windows and shared sheet/state conflicts.
+          - **RetroArch Launch Fixes & One-Click Core Downloads**: Fixed ES-DE's bundled macOS rules path (\`Contents/Resources/resources/systems/macos\`), added user-app core search paths, added automatic fallback to available cores/standalone emulators, captured \`stderr\` diagnostics on early non-zero exits, and added one-click libretro core downloads in Emulator Center → Cores & BIOS.
+          - **DLC, Update & Package Installer (\`.cia\` / \`.pkg\` / \`.rap\`)**: Drag and drop or use the menu to install 3DS \`.cia\` packages via Azahar (\`-i\`), PS3 \`.pkg\` packages via RPCS3 (\`--installpkg\`), and \`.rap\` license keys into RPCS3 \`exdata\` (with Portable Mode support).
+          - **Automatic ES-DE Big Picture Language Sync**: Syncs RetroMac's active language into \`es_settings.xml\` (\`ApplicationLanguage\`) on language change and before launching ES-DE.
+          - **Complete 5-Language Localization & Manual Download Links**: Completed all 507 localized strings across Simplified Chinese, Traditional Chinese, English, Japanese, and Korean, and added direct official download links when emulator auto-installation fails.
 
           Verified on \`macos-15\` CI with all unit tests and Universal (\`arm64\` + \`x86_64\`) build checks passing.
 

@@ -1,14 +1,14 @@
 <div align="center">
-  <img src="docs/assets/icon.png" width="112" height="112" alt="RetroMac Icon" />
-  <h1>RetroMac</h1>
+  <img src="docs/assets/icon.png" width="112" height="112" alt="CartridgeBay Icon" />
+  <h1>CartridgeBay</h1>
   <p><strong>macOS 原生复古游戏整合与模拟器前端 — 以 ES-DE 为唯一数据源</strong></p>
   <p>OpenEmu 的桌面颜值 · RetroBat 的省心管理 · ES-DE 的大屏体验</p>
   <p>
     <strong>简体中文</strong> · <a href="README.en.md">English</a>
   </p>
   <p>
-    <a href="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
-    <a href="https://github.com/BingQueen/RetroMac/releases"><img src="https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver" alt="Latest Release" /></a>
+    <a href="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
+    <a href="https://github.com/BingQueen/CartridgeBay/releases"><img src="https://img.shields.io/github/v/release/BingQueen/CartridgeBay?include_prereleases&sort=semver" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/macOS-14%2B%20Universal-111111?logo=apple" alt="macOS 14+ Universal" />
     <img src="https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white" alt="Swift 5.9" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
@@ -17,7 +17,7 @@
 
 ---
 
-## 为什么做 RetroMac？
+## 为什么做 CartridgeBay？
 
 在 macOS 上玩复古游戏，一直缺一个**既像原生 Mac 应用一样精致、又像 RetroBat 一样省心、同时还能无缝衔接手柄大屏体验**的开源前端：
 
@@ -39,7 +39,7 @@ flowchart LR
   Emus -->|"退出自动统计时长与次数"| Data
 ```
 
-| 数据类型 | 复用路径 / 文件 | RetroMac 职责 |
+| 数据类型 | 复用路径 / 文件 | CartridgeBay 职责 |
 | :--- | :--- | :--- |
 | **配置文件** | `~/ES-DE/settings/es_settings.xml` | 读取 `ROMDirectory` / `MediaDirectory` 覆盖路径（兼容无根节点 XML） |
 | **ROM 文件** | `~/ROMs/<系统名>/` | 递归扫描展示；自动隐藏 `.cue`/`.m3u` 伴随轨，支持拖拽导入归类 |
@@ -47,7 +47,7 @@ flowchart LR
 | **封面与媒体** | `~/ES-DE/downloaded_media/<系统名>/` | 按 `covers > 3dboxes > miximages > screenshots > titlescreens` 优先级异步渲染与落盘 |
 | **启动规则** | `es_systems.xml` & `es_find_rules.xml` | 合并 `ES-DE.app` 内置规则（150+ 机种）与 `~/ES-DE/custom_systems/` 覆盖；未安装 ES-DE 时自动回退到 **22 个内置机种**（含 Saturn / PC Engine） |
 
-> **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启停。只要 ES-DE 正在运行，RetroMac 会**全局锁定本地 `gamelist.xml` 写入**并弹出只读提示；等 ES-DE 退出后自动重新读取刷新。
+> **关键防覆盖机制**：`ESDEProcessMonitor` 通过 `NSWorkspace` 监听 `ES-DE.app` 启停。只要 ES-DE 正在运行，CartridgeBay 会**全局锁定本地 `gamelist.xml` 写入**并弹出只读提示；等 ES-DE 退出后自动重新读取刷新。
 
 ---
 
@@ -71,10 +71,10 @@ flowchart LR
   - 直接修改中文显示名、类型/分类、评分、发售日、开发商、发行商、玩家人数、简介与封面图，原样写回 ES-DE 目录。
 - **内置封面与元数据刮削器（IGDB / ScreenScraper）**
   - 支持**中文优先 / 英文优先 / 原版**语言策略，自动计算 `CRC32` 校验和匹配，支持单款与批量缺失封面刮削及任务取消。
-  - API 凭据仅保存在本地 `~/Library/Application Support/RetroMac/scraper_config.json`（权限 `0600`）。
+  - API 凭据仅保存在本地 `~/Library/Application Support/CartridgeBay/scraper_config.json`（权限 `0600`）。
 - **模拟器与配置中心（RetroBat 模式）**
   - 内置 **15 款独立模拟器 + ES-DE** 的本地版本检测与上游更新查询，支持按宿主架构（`arm64` / `x86_64` / Universal）优选 GitHub Release 安装包及 `/releases/latest` 404 回退，自动解压安装到 `/Applications`（或 `~/Applications`）并清除 quarantine 属性。
-  - 安全预览并无损同步 **7 款模拟器**（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast）的全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.retromac.bak` 备份并支持一键恢复。
+  - 安全预览并无损同步 **7 款模拟器**（RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast）的全屏、画面比例、3D 渲染倍率（`1x`–`4x`）、整数缩放、VSync 与 SDL2 手柄自动映射，首次写入自动生成 `.cartridgebay.bak` 备份并支持一键恢复。
   - 内置**核心与 BIOS 体检**（纯本地检测，不附带版权文件）：扫描 **8 项**常见 BIOS 目录（DuckStation / RetroArch / PCSX2 / Saturn / Flycast / PCE-CD / melonDS / GBA）与 RetroArch `.dylib` 核心安装状态，支持拖入玩家自有 BIOS 文件自动归位。
 - **存档集中管理与 iCloud 云同步**
   - 汇总 RetroArch、Dolphin、PCSX2、DuckStation、PPSSPP、RPCS3、Cemu、Azahar、Flycast、Vita3K 等 **10 款模拟器 / 12 处存档目录**，支持一键时间戳快照备份，或通过符号链接无缝同步到 iCloud Drive / 任意云盘（自动合并新旧文件、冲突留档 `.conflicts/`、原目录保留 `.pre-cloud-*.bak`）。
@@ -109,19 +109,19 @@ flowchart LR
 ### 方式一：Homebrew Cask 安装（推荐）
 
 ```bash
-brew install --cask BingQueen/tap/retromac
+brew install --cask BingQueen/tap/cartridgebay
 ```
 
-> Release 流水线会自动生成带 SHA-256 校验值的 `retromac.rb` 并附在每次 Release 附件中；模板见 [`packaging/homebrew/retromac.rb`](packaging/homebrew/retromac.rb)。
+> Release 流水线会自动生成带 SHA-256 校验值的 `cartridgebay.rb` 并附在每次 Release 附件中；模板见 [`packaging/homebrew/cartridgebay.rb`](packaging/homebrew/cartridgebay.rb)。
 
 ### 方式二：下载预编译 Universal DMG
 
-1. 前往 [Releases](https://github.com/BingQueen/RetroMac/releases) 或最新 [Actions 构建](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) 下载 `RetroMac-*.dmg`（支持 Apple Silicon `arm64` 与 Intel `x86_64`，要求 **macOS 14.0+**）。
-2. 将 `RetroMac.app` 拖入 `/Applications`。
+1. 前往 [Releases](https://github.com/BingQueen/CartridgeBay/releases) 或最新 [Actions 构建](https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml) 下载 `CartridgeBay-*.dmg`（支持 Apple Silicon `arm64` 与 Intel `x86_64`，要求 **macOS 14.0+**）。
+2. 将 `CartridgeBay.app` 拖入 `/Applications`。
 3. 本构建为**未公证社区开源构建**（Ad-hoc 签名）。首次打开若被 macOS Gatekeeper 拦截，在终端执行：
 
 ```bash
-xattr -cr /Applications/RetroMac.app
+xattr -cr /Applications/CartridgeBay.app
 ```
 
 ### 方式三：在 macOS 本地源码编译
@@ -133,7 +133,7 @@ swift test
 # 生成 Xcode 工程并运行应用
 brew install xcodegen   # 如已安装可跳过
 xcodegen generate
-open RetroMac.xcodeproj
+open CartridgeBay.xcodeproj
 ```
 
 ### 刮削器 API 凭据配置
@@ -163,7 +163,7 @@ open RetroMac.xcodeproj
 ## 工程结构
 
 ```text
-RetroMac/
+CartridgeBay/
 ├── .github/workflows/
 │   ├── macos-ci.yml                   # Push / PR 持续集成与 DMG 打包
 │   └── release.yml                    # v* 标签自动发布（自动识别 --prerelease）
@@ -171,13 +171,13 @@ RetroMac/
 │   ├── Assets.xcassets/               # macOS AppIcon 图标集
 │   ├── Localization/                  # 5 语言本地化（en / zh-Hans / zh-Hant / ja / ko）
 │   ├── Info.plist
-│   └── RetroMac.entitlements          # 显式关闭 App Sandbox
+│   └── CartridgeBay.entitlements          # 显式关闭 App Sandbox
 ├── docs/assets/icon.png               # README 展示图标
-├── packaging/homebrew/retromac.rb     # Homebrew Cask 模板
+├── packaging/homebrew/cartridgebay.rb     # Homebrew Cask 模板
 ├── Package.swift                      # SwiftPM 配置 (macOS 14+)
 ├── project.yml                        # XcodeGen 工程描述
 ├── Sources/
-│   ├── RetroMacCore/                  # 纯 Foundation 核心库
+│   ├── CartridgeBayCore/                  # 纯 Foundation 核心库
 │   │   ├── Emulators/                 # 目录 / 更新检测 / 安装器 / 配置同步 / 核心与 BIOS 体检
 │   │   ├── Importing/                 # ROM 魔数识别器 / 成组导入器
 │   │   ├── Models/
@@ -185,21 +185,21 @@ RetroMac/
 │   │   ├── Saves/                     # SaveSyncService（快照备份与 iCloud 符号链接）
 │   │   ├── Scraping/                  # IGDB / ScreenScraper / 标题清洗 / CRC32
 │   │   ├── Services/                  # ROMScanner / MediaResolver / LaunchCommandBuilder / WriteLockGuard / AppUpdateChecker
-│   │   └── Support/                   # DemoLibraryGenerator / RetroMacLocalization
-│   └── RetroMacApp/                   # 原生 SwiftUI 桌面端
+│   │   └── Support/                   # DemoLibraryGenerator / CartridgeBayLocalization
+│   └── CartridgeBayApp/                   # 原生 SwiftUI 桌面端
 │       ├── Services/                  # ESDEProcessMonitor / GameLaunchService / CoverImageCache / GamepadNavigationService
 │       ├── ViewModels/                # LibraryViewModel
 │       ├── Views/                     # Sidebar / CoverWall / Inspector / Import / Editor / Scrape / EmulatorManager / SaveManager / Settings
-│       └── RetroMacApp.swift
+│       └── CartridgeBayApp.swift
 └── Tests/
-    └── RetroMacCoreTests/             # XCTest 单元测试套件
+    └── CartridgeBayCoreTests/             # XCTest 单元测试套件
 ```
 
 ---
 
 ## 合规与免责声明
 
-- RetroMac **仅提供本地游戏启动与媒体库管理前端**。
+- CartridgeBay **仅提供本地游戏启动与媒体库管理前端**。
 - 本仓库**不包含、不分发、也不提供**任何游戏 ROM、BIOS、固件、解密密钥或下载源链接。
 - 演示模式数据全部为虚构原创示例条目，不包含受版权保护的第三方商业游戏封面或商标。
 - 项目采用 [MIT License](LICENSE) 开源协议；第三方模拟器与外部 API 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

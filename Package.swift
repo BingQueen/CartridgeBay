@@ -3,34 +3,34 @@
 import PackageDescription
 
 let package = Package(
-    name: "RetroMac",
+    name: "CartridgeBay",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .library(
-            name: "RetroMacCore",
-            targets: ["RetroMacCore"]
+            name: "CartridgeBayCore",
+            targets: ["CartridgeBayCore"]
         ),
         .executable(
-            name: "RetroMacApp",
-            targets: ["RetroMacApp"]
+            name: "CartridgeBayApp",
+            targets: ["CartridgeBayApp"]
         )
     ],
     targets: [
         .target(
-            name: "RetroMacCore",
-            path: "Sources/RetroMacCore"
+            name: "CartridgeBayCore",
+            path: "Sources/CartridgeBayCore"
         ),
         .executableTarget(
-            name: "RetroMacApp",
-            dependencies: ["RetroMacCore"],
-            path: "Sources/RetroMacApp"
+            name: "CartridgeBayApp",
+            dependencies: ["CartridgeBayCore"],
+            path: "Sources/CartridgeBayApp"
         ),
         .testTarget(
-            name: "RetroMacCoreTests",
-            dependencies: ["RetroMacCore"],
-            path: "Tests/RetroMacCoreTests"
+            name: "CartridgeBayCoreTests",
+            dependencies: ["CartridgeBayCore"],
+            path: "Tests/CartridgeBayCoreTests"
         )
     ]
 )

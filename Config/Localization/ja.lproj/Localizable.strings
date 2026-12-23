@@ -1,4 +1,4 @@
-"alert.appUpToDate" = "現在の RetroMac %@ は最新バージョンです。";
+"alert.appUpToDate" = "現在の CartridgeBay %@ は最新バージョンです。";
 "alert.appUpdateFailed" = "アップデートの確認に失敗しました：%@";
 "alert.configSyncPartialFail" = "一部の設定ファイルの書き込みに失敗しました：\n%@";
 "alert.demoImportBlocked" = "デモモードでは実際の ROM をインポートできません。サイドバー下部の「デモを終了」をクリックしてください。";
@@ -16,7 +16,7 @@
 "banner.dismiss" = "閉じる";
 "banner.download" = "ダウンロード";
 "banner.esdeLock" = "ES-DE が実行中のため、ローカル gamelist.xml への書き込みをロックしています。終了後に自動で同期します。";
-"banner.updateAvailable" = "RetroMac %@ が利用可能です（現在：%@）";
+"banner.updateAvailable" = "CartridgeBay %@ が利用可能です（現在：%@）";
 "bios.badge.optional" = "任意";
 "bios.badge.required" = "必須";
 "bios.core.empty" = "現在の機種設定に RetroArch コア参照が見つかりませんでした。";
@@ -32,7 +32,7 @@
 "bios.item.retroarch-pcecd" = "PC Engine CD BIOS (Super CD-ROM²)";
 "bios.item.retroarch-ps1" = "PlayStation 1 BIOS (SwanStation / Beetle PSX)";
 "bios.item.retroarch-saturn" = "Sega Saturn BIOS (Beetle Saturn)";
-"bios.legalNote" = "RetroMac は著作権のある BIOS を同梱・配布せず、ローカルフォルダの確認とユーザー所有ファイルのコピーのみを行います。";
+"bios.legalNote" = "CartridgeBay は著作権のある BIOS を同梱・配布せず、ローカルフォルダの確認とユーザー所有ファイルのコピーのみを行います。";
 "bios.openCoresFolder" = "コアフォルダを開く";
 "bios.openFolder" = "BIOS フォルダを開く";
 "bios.openRetroArch" = "RetroArch を起動";
@@ -235,7 +235,7 @@
 "preset.fullscreen" = "起動時にフルスクリーン";
 "preset.hasBackup" = "バックアップ有";
 "preset.integerScaling" = "整数スケーリング（くっきり 2D）";
-"preset.previewHeader" = "更新対象ファイル（初回は .retromac.bak を自動保存）";
+"preset.previewHeader" = "更新対象ファイル（初回は .cartridgebay.bak を自動保存）";
 "preset.resolutionScale" = "3D 内部解像度";
 "preset.restoreBackup" = "バックアップ復元";
 "preset.scale.1x" = "1x ネイティブ";
@@ -283,7 +283,7 @@
 "scraper.lang.enFirst" = "英語優先";
 "scraper.lang.original" = "原版／日本語優先";
 "scraper.lang.defaultFirst" = "デフォルト言語優先";
-"settings.autoCheckUpdates" = "起動時に RetroMac の更新を自動確認";
+"settings.autoCheckUpdates" = "起動時に CartridgeBay の更新を自動確認";
 "settings.autoFromSettings" = "es_settings.xml から自動取得";
 "settings.checkNow" = "今すぐ確認";
 "settings.currentVersion" = "現在のバージョン：%@";
@@ -342,7 +342,7 @@
 "status.biosRescanned" = "BIOS とコアの状態を再確認しました";
 "status.cloudSyncDisabled" = "%@ の同期を解除しローカルに復元しました";
 "status.cloudSyncEnabled" = "%@（%@）のクラウド同期を有効にしました";
-"status.configNoBackup" = "復元できる .retromac.bak バックアップがありません";
+"status.configNoBackup" = "復元できる .cartridgebay.bak バックアップがありません";
 "status.configRestored" = "%d 件の設定バックアップを復元しました";
 "status.configSynced" = "%d 件の設定ファイルを同期しました（新規バックアップ %d 件）";
 "status.demoLoaded" = "デモモード：オリジナルサンプル 12 本を表示中";
@@ -445,16 +445,16 @@
 "wizard.step.mode" = "1. 動作モード";
 "wizard.step.directories" = "2. フォルダ設定";
 "wizard.step.apps" = "3. 同梱アプリとエミュレータ";
-"wizard.title" = "RetroMac へようこそ";
+"wizard.title" = "CartridgeBay へようこそ";
 "wizard.subtitle" = "動作モード、エミュレータ、BIOS フォルダを素早く設定します";
 "wizard.useDefaults" = "デフォルトでスキップ";
 "wizard.previous" = "戻る";
 "wizard.next" = "次へ";
-"wizard.finish" = "完了して RetroMac を開く";
-"wizard.modeHeading" = "RetroMac のデータとエミュレータの構成を選択";
+"wizard.finish" = "完了して CartridgeBay を開く";
+"wizard.modeHeading" = "CartridgeBay のデータとエミュレータの構成を選択";
 "wizard.modePortableTitle" = "Portable ポータブルモード（推奨）";
 "wizard.recommended" = "推奨";
-"wizard.modePortableDesc" = "RetroBat のように ROM・BIOS・エミュレータ・セーブ・ES-DE 設定を 1 つのルートフォルダ（既定 ~/RetroMac、外付けドライブも可）にまとめ、システムフォルダを汚さず簡単に移行できます。";
+"wizard.modePortableDesc" = "RetroBat のように ROM・BIOS・エミュレータ・セーブ・ES-DE 設定を 1 つのルートフォルダ（既定 ~/CartridgeBay、外付けドライブも可）にまとめ、システムフォルダを汚さず簡単に移行できます。";
 "wizard.modeStandardTitle" = "標準システムモード";
 "wizard.modeStandardDesc" = "従来の macOS 分散フォルダ（~/ROMs、~/ES-DE、/Applications）を使用します。すでに ES-DE を構成済みの方向けです。";
 "wizard.portableRootHeading" = "Portable ルートフォルダを選択";

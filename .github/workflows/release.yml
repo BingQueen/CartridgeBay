@@ -49,7 +49,7 @@ jobs:
 
           echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
-          echo "dmg_name=RetroMac-${APP_VERSION}-macOS.dmg" >> "$GITHUB_OUTPUT"
+          echo "dmg_name=CartridgeBay-${APP_VERSION}-macOS.dmg" >> "$GITHUB_OUTPUT"
           echo "Resolved TAG_NAME=$TAG_NAME, APP_VERSION=$APP_VERSION"
 
       - name: Show toolchain versions
@@ -71,13 +71,13 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build RetroMac.app (Release, Universal)
+      - name: Build CartridgeBay.app (Release, Universal)
         env:
           APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           xcodebuild \
-            -project RetroMac.xcodeproj \
-            -scheme RetroMac \
+            -project CartridgeBay.xcodeproj \
+            -scheme CartridgeBay \
             -configuration Release \
             -derivedDataPath build \
             MARKETING_VERSION="$APP_VERSION" \
@@ -86,20 +86,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Ad-hoc sign & verify RetroMac.app
+      - name: Ad-hoc sign & verify CartridgeBay.app
         run: |
-          APP_PATH="build/Build/Products/Release/RetroMac.app"
-          if [ -d "$APP_PATH/Contents/Frameworks/RetroMacCore.framework" ]; then
-            codesign --force --sign - "$APP_PATH/Contents/Frameworks/RetroMacCore.framework"
+          APP_PATH="build/Build/Products/Release/CartridgeBay.app"
+          if [ -d "$APP_PATH/Contents/Frameworks/CartridgeBayCore.framework" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Frameworks/CartridgeBayCore.framework"
           fi
-          codesign --force --sign - --entitlements Config/RetroMac.entitlements "$APP_PATH"
+          codesign --force --sign - --entitlements Config/CartridgeBay.entitlements "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           test -f "$APP_PATH/Contents/Resources/AppIcon.icns"
           for lang in en zh-Hans zh-Hant ja ko; do
             test -f "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
             plutil -lint "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
           done
-          lipo -archs "$APP_PATH/Contents/MacOS/RetroMac"
+          lipo -archs "$APP_PATH/Contents/MacOS/CartridgeBay"
 
       - name: Package DMG & SHA-256 checksum
         id: package
@@ -108,13 +108,13 @@ jobs:
         run: |
           rm -rf dmg_stage "$DMG_NAME" "${DMG_NAME}.sha256"
           mkdir -p dmg_stage
-          cp -R build/Build/Products/Release/RetroMac.app dmg_stage/
+          cp -R build/Build/Products/Release/CartridgeBay.app dmg_stage/
           ln -s /Applications dmg_stage/Applications
 
           SUCCESS=0
           for attempt in 1 2 3; do
             if hdiutil create \
-              -volname "RetroMac" \
+              -volname "CartridgeBay" \
               -srcfolder dmg_stage \
               -ov \
               -format UDZO \
@@ -142,16 +142,16 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.app_version }}
           DMG_SHA256: ${{ steps.package.outputs.dmg_sha256 }}
         run: |
-          cat > retromac.rb <<EOF
-          cask "retromac" do
+          cat > cartridgebay.rb <<EOF
+          cask "cartridgebay" do
             version "${APP_VERSION}"
             sha256 "${DMG_SHA256}"
 
-            url "https://github.com/BingQueen/RetroMac/releases/download/v#{version}/RetroMac-#{version}-macOS.dmg",
-                verified: "github.com/BingQueen/RetroMac/"
-            name "RetroMac"
+            url "https://github.com/BingQueen/CartridgeBay/releases/download/v#{version}/CartridgeBay-#{version}-macOS.dmg",
+                verified: "github.com/BingQueen/CartridgeBay/"
+            name "CartridgeBay"
             desc "Native macOS retro game library & emulator frontend powered by ES-DE"
-            homepage "https://github.com/BingQueen/RetroMac"
+            homepage "https://github.com/BingQueen/CartridgeBay"
 
             livecheck do
               url :url
@@ -160,22 +160,22 @@ jobs:
 
             depends_on macos: ">= :sonoma"
 
-            app "RetroMac.app"
+            app "CartridgeBay.app"
 
             postflight do
               system_command "/usr/bin/xattr",
-                             args: ["-cr", "#{appdir}/RetroMac.app"],
+                             args: ["-cr", "#{appdir}/CartridgeBay.app"],
                              sudo: false
             end
 
             zap trash: [
-              "~/Library/Application Support/RetroMac",
-              "~/Library/Preferences/dev.retromac.app.plist",
-              "~/Library/Saved Application State/dev.retromac.app.savedState",
+              "~/Library/Application Support/CartridgeBay",
+              "~/Library/Preferences/dev.cartridgebay.app.plist",
+              "~/Library/Saved Application State/dev.cartridgebay.app.savedState",
             ]
           end
           EOF
-          cat retromac.rb
+          cat cartridgebay.rb
 
       - name: Upload release DMG artifact
         uses: actions/upload-artifact@v4
@@ -184,7 +184,7 @@ jobs:
           path: |
             ${{ steps.version.outputs.dmg_name }}
             ${{ steps.version.outputs.dmg_name }}.sha256
-            retromac.rb
+            cartridgebay.rb
           retention-days: 30
           if-no-files-found: error
 
@@ -198,7 +198,7 @@ jobs:
           cat > release_notes.md <<EOF
           ### 版本说明
 
-          RetroMac \`${TAG_NAME}\` 更新亮点：
+          CartridgeBay \`${TAG_NAME}\` 更新亮点：
           - **RetroArch 启动修复与一键核心下载**：修复 ES-DE 内置规则路径（\`Contents/Resources/resources/systems/macos\`），补充用户目录核心查找路径，默认核心缺失时自动回退至可用核心/独立模拟器，捕获启动秒退 \`stderr\` 报错详情，并在「模拟器 → 核心与 BIOS」中支持一键下载官方 libretro 核心。
           - **支持安装 DLC / 补丁 / 3DS \`.cia\` & PS3 \`.pkg\` / \`.rap\` 包文件**：拖入封面墙或从菜单选择即可自动识别为安装包，通过 Azahar（\`-i\`）或 RPCS3（\`--installpkg\`）安装，\`.rap\` 授权文件自动复制到 \`exdata\` 目录并优先处理（兼容便携模式）。
           - **ES-DE 大屏模式自动同步界面语言**：切换语言或启动大屏模式前自动无损写入 \`es_settings.xml\` 中的 \`ApplicationLanguage\`。
@@ -211,17 +211,17 @@ jobs:
           本构建为 Universal 二进制（Apple Silicon \`arm64\` + Intel \`x86_64\`），已使用 Ad-hoc 签名。拖入 \`/Applications\` 后若 macOS Gatekeeper 提示“已损坏”或“无法验证开发者”，请在终端执行：
 
           \`\`\`bash
-          xattr -cr /Applications/RetroMac.app
+          xattr -cr /Applications/CartridgeBay.app
           \`\`\`
 
           ---
 
           ### Release Notes (English)
 
-          Highlights in RetroMac \`${TAG_NAME}\`:
+          Highlights in CartridgeBay \`${TAG_NAME}\`:
           - **RetroArch Launch Fixes & One-Click Core Downloads**: Fixed ES-DE's bundled macOS rules path (\`Contents/Resources/resources/systems/macos\`), added user-app core search paths, added automatic fallback to available cores/standalone emulators, captured \`stderr\` diagnostics on early non-zero exits, and added one-click libretro core downloads in Emulator Center → Cores & BIOS.
           - **DLC, Update & Package Installer (\`.cia\` / \`.pkg\` / \`.rap\`)**: Drag and drop or use the menu to install 3DS \`.cia\` packages via Azahar (\`-i\`), PS3 \`.pkg\` packages via RPCS3 (\`--installpkg\`), and \`.rap\` license keys into RPCS3 \`exdata\` (with Portable Mode support).
-          - **Automatic ES-DE Big Picture Language Sync**: Syncs RetroMac's active language into \`es_settings.xml\` (\`ApplicationLanguage\`) on language change and before launching ES-DE.
+          - **Automatic ES-DE Big Picture Language Sync**: Syncs CartridgeBay's active language into \`es_settings.xml\` (\`ApplicationLanguage\`) on language change and before launching ES-DE.
           - **Complete 5-Language Localization & Manual Download Links**: Completed all 507 localized strings across Simplified Chinese, Traditional Chinese, English, Japanese, and Korean, and added direct official download links when emulator auto-installation fails.
 
           Verified on \`macos-15\` CI with all unit tests and Universal (\`arm64\` + \`x86_64\`) build checks passing.
@@ -231,22 +231,22 @@ jobs:
           This Universal build (\`arm64\` + \`x86_64\`) is ad-hoc signed and not notarized. If macOS Gatekeeper blocks the app after dragging it to \`/Applications\`, run:
 
           \`\`\`bash
-          xattr -cr /Applications/RetroMac.app
+          xattr -cr /Applications/CartridgeBay.app
           \`\`\`
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb --clobber
-            gh release edit "$TAG_NAME" --title "RetroMac $TAG_NAME" --notes-file release_notes.md
+            gh release upload "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" cartridgebay.rb --clobber
+            gh release edit "$TAG_NAME" --title "CartridgeBay $TAG_NAME" --notes-file release_notes.md
           else
             if [[ "$TAG_NAME" == *-* ]]; then
-              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
-                --title "RetroMac $TAG_NAME" \
+              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" cartridgebay.rb \
+                --title "CartridgeBay $TAG_NAME" \
                 --notes-file release_notes.md \
                 --generate-notes \
                 --prerelease
             else
-              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" retromac.rb \
-                --title "RetroMac $TAG_NAME" \
+              gh release create "$TAG_NAME" "$DMG_NAME" "${DMG_NAME}.sha256" cartridgebay.rb \
+                --title "CartridgeBay $TAG_NAME" \
                 --notes-file release_notes.md \
                 --generate-notes
             fi
@@ -265,12 +265,12 @@ jobs:
           fi
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/BingQueen/homebrew-tap.git" tap_repo
           mkdir -p tap_repo/Casks
-          cp retromac.rb tap_repo/Casks/retromac.rb
+          cp cartridgebay.rb tap_repo/Casks/cartridgebay.rb
           cd tap_repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/retromac.rb
+          git add Casks/cartridgebay.rb
           if ! git diff --cached --quiet; then
-            git commit -m "retromac ${TAG_NAME}"
+            git commit -m "cartridgebay ${TAG_NAME}"
             git push
           fi

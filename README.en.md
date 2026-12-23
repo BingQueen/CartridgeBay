@@ -1,14 +1,14 @@
 <div align="center">
-  <img src="docs/assets/icon.png" width="112" height="112" alt="RetroMac Icon" />
-  <h1>RetroMac</h1>
+  <img src="docs/assets/icon.png" width="112" height="112" alt="CartridgeBay Icon" />
+  <h1>CartridgeBay</h1>
   <p><strong>Native macOS retro game library & emulator frontend powered by ES-DE as the single source of truth</strong></p>
   <p>OpenEmu-class desktop polish · RetroBat-style convenience · ES-DE Big Picture mode</p>
   <p>
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
-    <a href="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
-    <a href="https://github.com/BingQueen/RetroMac/releases"><img src="https://img.shields.io/github/v/release/BingQueen/RetroMac?include_prereleases&sort=semver" alt="Latest Release" /></a>
+    <a href="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml"><img src="https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml/badge.svg" alt="macOS CI" /></a>
+    <a href="https://github.com/BingQueen/CartridgeBay/releases"><img src="https://img.shields.io/github/v/release/BingQueen/CartridgeBay?include_prereleases&sort=semver" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/macOS-14%2B%20Universal-111111?logo=apple" alt="macOS 14+ Universal" />
     <img src="https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white" alt="Swift 5.9" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
@@ -17,7 +17,7 @@
 
 ---
 
-## Why RetroMac?
+## Why CartridgeBay?
 
 macOS has long lacked a free, open-source retro game frontend that feels genuinely **native on the desktop**, **effortless to manage**, and **controller-ready on the couch**:
 
@@ -39,7 +39,7 @@ flowchart LR
   Emus -->|"Play count & time on exit"| Data
 ```
 
-| Data Type | Path / File | RetroMac Responsibility |
+| Data Type | Path / File | CartridgeBay Responsibility |
 | :--- | :--- | :--- |
 | **Settings** | `~/ES-DE/settings/es_settings.xml` | Resolves `ROMDirectory` / `MediaDirectory` overrides (handles rootless ES-DE XML) |
 | **ROMs** | `~/ROMs/<system>/` | Recursive scan; automatically hides `.cue`/`.m3u` companion tracks; drag-and-drop import |
@@ -71,10 +71,10 @@ flowchart LR
   - Edit display names (Unicode/CJK ready), genre, rating, release date, developer, publisher, player count, description, and custom cover artwork directly into ES-DE paths.
 - **Built-in Scraper (IGDB & ScreenScraper)**
   - Language preferences (*Chinese First*, *English First*, *Original*), automatic `CRC32` ROM checksum lookup, single or batch missing-cover scraping with cancellation.
-  - Credentials stay strictly local at `~/Library/Application Support/RetroMac/scraper_config.json` (`0600`).
+  - Credentials stay strictly local at `~/Library/Application Support/CartridgeBay/scraper_config.json` (`0600`).
 - **Emulator Manager & RetroBat-Style Config Sync**
   - Detects installed versions and checks upstream releases for **15 standalone emulators + ES-DE**; picks architecture-aware GitHub Release assets (`arm64` / `x86_64` / Universal) with `/releases/latest` 404 fallback, installs (`.dmg` / `.zip` / `.tar.xz`) to `/Applications` (or `~/Applications`), and removes quarantine attributes.
-  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config across **7 emulators** (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast) with automatic `.retromac.bak` backups and one-click restore.
+  - Previews and losslessly patches fullscreen, aspect ratio, 3D resolution scale (`1x`–`4x`), integer scaling, VSync, and SDL2 controller auto-config across **7 emulators** (RetroArch / Dolphin / PCSX2 / DuckStation / PPSSPP / Azahar / Flycast) with automatic `.cartridgebay.bak` backups and one-click restore.
   - Built-in **Core & BIOS Health Check** (local-only, zero copyrighted files bundled): checks **8 BIOS targets** (DuckStation, RetroArch, PCSX2, Saturn, Flycast, PCE-CD, melonDS, and GBA) plus installed RetroArch `.dylib` cores, with drag-and-drop BIOS auto-routing.
 - **Save Manager & iCloud Symlink Sync**
   - Centralizes **12 save folders across 10 emulators** (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Azahar, Flycast, and Vita3K) with timestamped snapshot backups and safe symlink syncing to iCloud Drive (or any cloud folder) preserving conflict copies under `.conflicts/` and original `.pre-cloud-*.bak` backups.
@@ -109,19 +109,19 @@ flowchart LR
 ### Option 1: Homebrew Cask (Recommended)
 
 ```bash
-brew install --cask BingQueen/tap/retromac
+brew install --cask BingQueen/tap/cartridgebay
 ```
 
-> Every GitHub Release automatically builds and attaches `retromac.rb` with the exact SHA-256 checksum (template at [`packaging/homebrew/retromac.rb`](packaging/homebrew/retromac.rb)).
+> Every GitHub Release automatically builds and attaches `cartridgebay.rb` with the exact SHA-256 checksum (template at [`packaging/homebrew/cartridgebay.rb`](packaging/homebrew/cartridgebay.rb)).
 
 ### Option 2: Download Prebuilt Universal DMG
 
-1. Grab `RetroMac-*.dmg` from [Releases](https://github.com/BingQueen/RetroMac/releases) or the latest [macOS CI workflow run](https://github.com/BingQueen/RetroMac/actions/workflows/macos-ci.yml) (`arm64` + `x86_64`, requires **macOS 14.0+**).
-2. Drag `RetroMac.app` into `/Applications`.
+1. Grab `CartridgeBay-*.dmg` from [Releases](https://github.com/BingQueen/CartridgeBay/releases) or the latest [macOS CI workflow run](https://github.com/BingQueen/CartridgeBay/actions/workflows/macos-ci.yml) (`arm64` + `x86_64`, requires **macOS 14.0+**).
+2. Drag `CartridgeBay.app` into `/Applications`.
 3. Because community builds are currently ad-hoc signed (not notarized), run this once if Gatekeeper blocks first launch:
 
 ```bash
-xattr -cr /Applications/RetroMac.app
+xattr -cr /Applications/CartridgeBay.app
 ```
 
 ### Option 3: Build from Source on macOS
@@ -133,7 +133,7 @@ swift test
 # Generate the Xcode project and open it
 brew install xcodegen   # skip if already installed
 xcodegen generate
-open RetroMac.xcodeproj
+open CartridgeBay.xcodeproj
 ```
 
 ### Scraper Credentials
@@ -162,7 +162,7 @@ Configure credentials in **Settings → Scraper**:
 
 ## Legal Disclaimer
 
-- RetroMac is **solely a local game launcher and library manager**.
+- CartridgeBay is **solely a local game launcher and library manager**.
 - This repository **does not contain, distribute, or link to** any game ROMs, BIOS files, firmware, decryption keys, or copyrighted third-party artwork.
 - Demo Mode uses exclusively fictional original titles.
 - Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream emulator licenses and third-party API notices.

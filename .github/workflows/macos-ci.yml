@@ -42,11 +42,11 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build RetroMac.app (Release, Universal)
+      - name: Build CartridgeBay.app (Release, Universal)
         run: |
           xcodebuild \
-            -project RetroMac.xcodeproj \
-            -scheme RetroMac \
+            -project CartridgeBay.xcodeproj \
+            -scheme CartridgeBay \
             -configuration Release \
             -derivedDataPath build \
             ARCHS="arm64 x86_64" \
@@ -54,36 +54,36 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Ad-hoc sign & verify RetroMac.app
+      - name: Ad-hoc sign & verify CartridgeBay.app
         run: |
-          APP_PATH="build/Build/Products/Release/RetroMac.app"
-          if [ -d "$APP_PATH/Contents/Frameworks/RetroMacCore.framework" ]; then
-            codesign --force --sign - "$APP_PATH/Contents/Frameworks/RetroMacCore.framework"
+          APP_PATH="build/Build/Products/Release/CartridgeBay.app"
+          if [ -d "$APP_PATH/Contents/Frameworks/CartridgeBayCore.framework" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Frameworks/CartridgeBayCore.framework"
           fi
-          codesign --force --sign - --entitlements Config/RetroMac.entitlements "$APP_PATH"
+          codesign --force --sign - --entitlements Config/CartridgeBay.entitlements "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           test -f "$APP_PATH/Contents/Resources/AppIcon.icns"
           for lang in en zh-Hans zh-Hant ja ko; do
             test -f "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
             plutil -lint "$APP_PATH/Contents/Resources/${lang}.lproj/Localizable.strings"
           done
-          lipo -archs "$APP_PATH/Contents/MacOS/RetroMac"
+          lipo -archs "$APP_PATH/Contents/MacOS/CartridgeBay"
 
-      - name: Package RetroMac.dmg & SHA-256 checksum
+      - name: Package CartridgeBay.dmg & SHA-256 checksum
         run: |
-          rm -rf dmg_stage RetroMac.dmg RetroMac.dmg.sha256
+          rm -rf dmg_stage CartridgeBay.dmg CartridgeBay.dmg.sha256
           mkdir -p dmg_stage
-          cp -R build/Build/Products/Release/RetroMac.app dmg_stage/
+          cp -R build/Build/Products/Release/CartridgeBay.app dmg_stage/
           ln -s /Applications dmg_stage/Applications
 
           SUCCESS=0
           for attempt in 1 2 3; do
             if hdiutil create \
-              -volname "RetroMac" \
+              -volname "CartridgeBay" \
               -srcfolder dmg_stage \
               -ov \
               -format UDZO \
-              RetroMac.dmg; then
+              CartridgeBay.dmg; then
               SUCCESS=1
               break
             fi
@@ -93,19 +93,19 @@ jobs:
           rm -rf dmg_stage
 
           if [ "$SUCCESS" -ne 1 ]; then
-            echo "Failed to create RetroMac.dmg after 3 attempts."
+            echo "Failed to create CartridgeBay.dmg after 3 attempts."
             exit 1
           fi
 
-          shasum -a 256 RetroMac.dmg > RetroMac.dmg.sha256
-          cat RetroMac.dmg.sha256
+          shasum -a 256 CartridgeBay.dmg > CartridgeBay.dmg.sha256
+          cat CartridgeBay.dmg.sha256
 
-      - name: Upload RetroMac.dmg artifact
+      - name: Upload CartridgeBay.dmg artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RetroMac-macOS-DMG
+          name: CartridgeBay-macOS-DMG
           path: |
-            RetroMac.dmg
-            RetroMac.dmg.sha256
+            CartridgeBay.dmg
+            CartridgeBay.dmg.sha256
           retention-days: 14
           if-no-files-found: error

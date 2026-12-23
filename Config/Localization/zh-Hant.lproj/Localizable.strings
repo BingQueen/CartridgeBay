@@ -1,4 +1,4 @@
-"alert.appUpToDate" = "目前的 RetroMac %@ 已是最新版本。";
+"alert.appUpToDate" = "目前的 CartridgeBay %@ 已是最新版本。";
 "alert.appUpdateFailed" = "檢查更新失敗：%@";
 "alert.configSyncPartialFail" = "部分設定寫入失敗：\n%@";
 "alert.demoImportBlocked" = "示範模式下不支援匯入真實 ROM，請先點擊側邊欄底部「結束示範」。";
@@ -16,7 +16,7 @@
 "banner.dismiss" = "略過";
 "banner.download" = "前往下載";
 "banner.esdeLock" = "偵測到 ES-DE 正在執行，已鎖定本機 gamelist.xml 寫入。結束 ES-DE 後將自動同步重新整理。";
-"banner.updateAvailable" = "發現 RetroMac 新版本 %@（目前 %@）";
+"banner.updateAvailable" = "發現 CartridgeBay 新版本 %@（目前 %@）";
 "bios.badge.optional" = "選填";
 "bios.badge.required" = "必需";
 "bios.core.empty" = "目前機台設定中未發現 RetroArch 核心參照。";
@@ -32,7 +32,7 @@
 "bios.item.retroarch-pcecd" = "PC Engine CD BIOS (Super CD-ROM²)";
 "bios.item.retroarch-ps1" = "PlayStation 1 BIOS (SwanStation / Beetle PSX)";
 "bios.item.retroarch-saturn" = "Sega Saturn BIOS (Beetle Saturn)";
-"bios.legalNote" = "RetroMac 不內建亦不提供任何版權 BIOS 檔案下載，僅偵測本機目錄並複製您自行提供的檔案。";
+"bios.legalNote" = "CartridgeBay 不內建亦不提供任何版權 BIOS 檔案下載，僅偵測本機目錄並複製您自行提供的檔案。";
 "bios.openCoresFolder" = "開啟核心目錄";
 "bios.openFolder" = "開啟 BIOS 目錄";
 "bios.openRetroArch" = "啟動 RetroArch";
@@ -235,7 +235,7 @@
 "preset.fullscreen" = "啟動時自動全螢幕";
 "preset.hasBackup" = "已有備份";
 "preset.integerScaling" = "整數縮放（2D 像素更銳利）";
-"preset.previewHeader" = "將寫入以下設定檔（首次自動備份為 .retromac.bak）";
+"preset.previewHeader" = "將寫入以下設定檔（首次自動備份為 .cartridgebay.bak）";
 "preset.resolutionScale" = "3D 算繪倍率";
 "preset.restoreBackup" = "還原備份";
 "preset.scale.1x" = "1x 原生解析度";
@@ -283,7 +283,7 @@
 "scraper.lang.enFirst" = "英文優先";
 "scraper.lang.original" = "原版 / 日版優先";
 "scraper.lang.defaultFirst" = "預設語言優先";
-"settings.autoCheckUpdates" = "啟動時自動檢查 RetroMac 更新";
+"settings.autoCheckUpdates" = "啟動時自動檢查 CartridgeBay 更新";
 "settings.autoFromSettings" = "自動從 es_settings.xml 讀取";
 "settings.checkNow" = "立即檢查更新";
 "settings.currentVersion" = "目前版本：%@";
@@ -342,7 +342,7 @@
 "status.biosRescanned" = "已重新偵測 BIOS 與核心狀態";
 "status.cloudSyncDisabled" = "已解除 %@ 雲端同步並還原本機副本";
 "status.cloudSyncEnabled" = "已為 %@（%@）開啟雲端同步";
-"status.configNoBackup" = "找不到可還原的 .retromac.bak 備份檔";
+"status.configNoBackup" = "找不到可還原的 .cartridgebay.bak 備份檔";
 "status.configRestored" = "已還原 %d 個原始模擬器設定檔備份";
 "status.configSynced" = "已同步 %d 個設定檔（新增備份 %d 個）";
 "status.demoLoaded" = "示範模式：展示 12 款原創範例遊戲";
@@ -445,16 +445,16 @@
 "wizard.step.mode" = "1. 執行模式";
 "wizard.step.directories" = "2. 目錄設定";
 "wizard.step.apps" = "3. 內建程式與模擬器";
-"wizard.title" = "歡迎使用 RetroMac";
+"wizard.title" = "歡迎使用 CartridgeBay";
 "wizard.subtitle" = "快速設定工作模式、模擬器與 BIOS 目錄，開箱即用";
 "wizard.useDefaults" = "使用預設設定略過";
 "wizard.previous" = "上一步";
 "wizard.next" = "下一步";
-"wizard.finish" = "完成並進入 RetroMac";
-"wizard.modeHeading" = "選擇 RetroMac 資料與模擬器組織方式";
+"wizard.finish" = "完成並進入 CartridgeBay";
+"wizard.modeHeading" = "選擇 CartridgeBay 資料與模擬器組織方式";
 "wizard.modePortableTitle" = "Portable 可攜模式（預設推薦）";
 "wizard.recommended" = "推薦";
-"wizard.modePortableDesc" = "類似 RetroBat，將 ROM、BIOS、模擬器、存檔與 ES-DE 設定集中在同一個根目錄（預設 ~/RetroMac，可隨時選到外接硬碟），不污染系統目錄，方便備份與遷移。";
+"wizard.modePortableDesc" = "類似 RetroBat，將 ROM、BIOS、模擬器、存檔與 ES-DE 設定集中在同一個根目錄（預設 ~/CartridgeBay，可隨時選到外接硬碟），不污染系統目錄，方便備份與遷移。";
 "wizard.modeStandardTitle" = "標準系統模式";
 "wizard.modeStandardDesc" = "沿用 macOS 傳統分散目錄（~/ROMs、~/ES-DE、/Applications），適合已深度設定現有 ES-DE 環境的使用者。";
 "wizard.portableRootHeading" = "選擇 Portable 可攜根目錄";

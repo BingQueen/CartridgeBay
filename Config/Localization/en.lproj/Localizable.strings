@@ -1,4 +1,4 @@
-"alert.appUpToDate" = "RetroMac %@ is up to date.";
+"alert.appUpToDate" = "CartridgeBay %@ is up to date.";
 "alert.appUpdateFailed" = "Failed to check for updates: %@";
 "alert.configSyncPartialFail" = "Some config files failed to update:\n%@";
 "alert.demoImportBlocked" = "Importing real ROMs is disabled in Demo Mode. Click \"Exit Demo\" in the sidebar first.";
@@ -16,7 +16,7 @@
 "banner.dismiss" = "Dismiss";
 "banner.download" = "Download";
 "banner.esdeLock" = "ES-DE is running. Local gamelist.xml writes are locked until ES-DE exits, then metadata will resync automatically.";
-"banner.updateAvailable" = "RetroMac %@ is available (current: %@)";
+"banner.updateAvailable" = "CartridgeBay %@ is available (current: %@)";
 "bios.badge.optional" = "Optional";
 "bios.badge.required" = "Required";
 "bios.core.empty" = "No RetroArch core references found in the current system rules.";
@@ -32,7 +32,7 @@
 "bios.item.retroarch-pcecd" = "PC Engine CD BIOS (Super CD-ROM²)";
 "bios.item.retroarch-ps1" = "PlayStation 1 BIOS (SwanStation / Beetle PSX)";
 "bios.item.retroarch-saturn" = "Sega Saturn BIOS (Beetle Saturn)";
-"bios.legalNote" = "RetroMac does not bundle or link to copyrighted BIOS files. It only checks local folders and copies files you provide.";
+"bios.legalNote" = "CartridgeBay does not bundle or link to copyrighted BIOS files. It only checks local folders and copies files you provide.";
 "bios.openCoresFolder" = "Open Cores Folder";
 "bios.openFolder" = "Open BIOS Folder";
 "bios.openRetroArch" = "Open RetroArch";
@@ -235,7 +235,7 @@
 "preset.fullscreen" = "Start in Fullscreen";
 "preset.hasBackup" = "Backed up";
 "preset.integerScaling" = "Integer Scaling (crisp 2D pixels)";
-"preset.previewHeader" = "Files to update (first write saves a .retromac.bak backup)";
+"preset.previewHeader" = "Files to update (first write saves a .cartridgebay.bak backup)";
 "preset.resolutionScale" = "Internal Resolution";
 "preset.restoreBackup" = "Restore Backups";
 "preset.scale.1x" = "1x Native";
@@ -283,7 +283,7 @@
 "scraper.lang.enFirst" = "English First";
 "scraper.lang.original" = "Original / Japanese First";
 "scraper.lang.defaultFirst" = "Default Language First";
-"settings.autoCheckUpdates" = "Automatically check for RetroMac updates";
+"settings.autoCheckUpdates" = "Automatically check for CartridgeBay updates";
 "settings.autoFromSettings" = "Auto-detect from es_settings.xml";
 "settings.checkNow" = "Check Now";
 "settings.currentVersion" = "Current version: %@";
@@ -342,7 +342,7 @@
 "status.biosRescanned" = "Rescanned BIOS and core statuses";
 "status.cloudSyncDisabled" = "Unlinked %@ and restored local saves";
 "status.cloudSyncEnabled" = "Enabled cloud sync for %@ (%@)";
-"status.configNoBackup" = "No .retromac.bak backups found to restore";
+"status.configNoBackup" = "No .cartridgebay.bak backups found to restore";
 "status.configRestored" = "Restored %d original emulator config backups";
 "status.configSynced" = "Synced %d config files (%d new backups)";
 "status.demoLoaded" = "Demo Mode: showing 12 original sample games";
@@ -445,16 +445,16 @@
 "wizard.step.mode" = "1. Mode";
 "wizard.step.directories" = "2. Folders";
 "wizard.step.apps" = "3. Apps & Emulators";
-"wizard.title" = "Welcome to RetroMac";
+"wizard.title" = "Welcome to CartridgeBay";
 "wizard.subtitle" = "Quickly set up your workspace mode, emulators, and BIOS folders";
 "wizard.useDefaults" = "Skip with Defaults";
 "wizard.previous" = "Back";
 "wizard.next" = "Next";
-"wizard.finish" = "Finish & Open RetroMac";
-"wizard.modeHeading" = "Choose how RetroMac organizes data and emulators";
+"wizard.finish" = "Finish & Open CartridgeBay";
+"wizard.modeHeading" = "Choose how CartridgeBay organizes data and emulators";
 "wizard.modePortableTitle" = "Portable Mode (Recommended)";
 "wizard.recommended" = "Recommended";
-"wizard.modePortableDesc" = "Like RetroBat, keeps ROMs, BIOS, emulators, saves, and ES-DE config under one root folder (default ~/RetroMac, movable to an external drive) without cluttering system folders.";
+"wizard.modePortableDesc" = "Like RetroBat, keeps ROMs, BIOS, emulators, saves, and ES-DE config under one root folder (default ~/CartridgeBay, movable to an external drive) without cluttering system folders.";
 "wizard.modeStandardTitle" = "Standard System Mode";
 "wizard.modeStandardDesc" = "Uses standard macOS folders (~/ROMs, ~/ES-DE, /Applications). Best if you already have a customized ES-DE setup.";
 "wizard.portableRootHeading" = "Choose Portable Root Folder";

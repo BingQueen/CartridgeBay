@@ -1,6 +1,6 @@
-name: RetroMac
+name: CartridgeBay
 options:
-  bundleIdPrefix: dev.retromac
+  bundleIdPrefix: dev.cartridgebay
   deploymentTarget:
     macOS: "14.0"
   xcodeVersion: "15.0"
@@ -15,27 +15,27 @@ settings:
     DEVELOPMENT_LANGUAGE: en
 
 targets:
-  RetroMacCore:
+  CartridgeBayCore:
     type: framework
     platform: macOS
     sources:
-      - path: Sources/RetroMacCore
+      - path: Sources/CartridgeBayCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.core
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cartridgebay.core
         GENERATE_INFOPLIST_FILE: YES
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
 
-  RetroMac:
+  CartridgeBay:
     type: application
     platform: macOS
     sources:
-      - path: Sources/RetroMacApp
+      - path: Sources/CartridgeBayApp
       - path: Config/Assets.xcassets
       - path: Config/Localization
     dependencies:
-      - target: RetroMacCore
+      - target: CartridgeBayCore
         embed: true
     info:
       path: Config/Info.plist
@@ -43,11 +43,13 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
     entitlements:
-      path: Config/RetroMac.entitlements
+      path: Config/CartridgeBay.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
     settings:
       base:
-        PRODUCT_NAME: RetroMac
-        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.app
+        PRODUCT_NAME: CartridgeBay
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cartridgebay.app
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
@@ -56,31 +58,31 @@ targets:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
 
-  RetroMacCoreTests:
+  CartridgeBayCoreTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - path: Tests/RetroMacCoreTests
+      - path: Tests/CartridgeBayCoreTests
     dependencies:
-      - target: RetroMacCore
+      - target: CartridgeBayCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.retromac.core.tests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.cartridgebay.core.tests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
-  RetroMac:
+  CartridgeBay:
     build:
       targets:
-        RetroMac: all
-        RetroMacCore: all
-        RetroMacCoreTests: [test]
+        CartridgeBay: all
+        CartridgeBayCore: all
+        CartridgeBayCoreTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - RetroMacCoreTests
+        - CartridgeBayCoreTests
     profile:
       config: Release
     analyze:

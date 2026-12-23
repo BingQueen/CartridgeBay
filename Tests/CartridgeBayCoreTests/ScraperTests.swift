@@ -12,9 +12,9 @@ private final class MockHTTPTransport: HTTPTransport, @unchecked Sendable {
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        lock.lock()
-        recordedRequests.append(request)
-        lock.unlock()
+        lock.withLock {
+            recordedRequests.append(request)
+        }
         return try handler(request)
     }
 }

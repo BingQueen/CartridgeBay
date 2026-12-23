@@ -159,8 +159,8 @@ public struct GameDeletionService: @unchecked Sendable {
     // MARK: - Cue / M3U Manifest Helpers
 
     private func parseCueReferencedFiles(at cueURL: URL) -> [String] {
-        guard let content = try? String(contentsOf: cueURL, encoding: .utf8)
-            ?? String(contentsOf: cueURL, encoding: .isoLatin1) else {
+        guard let content = (try? String(contentsOf: cueURL, encoding: .utf8))
+            ?? (try? String(contentsOf: cueURL, encoding: .isoLatin1)) else {
             return []
         }
         var files: [String] = []
@@ -184,8 +184,8 @@ public struct GameDeletionService: @unchecked Sendable {
     }
 
     private func parseM3UReferencedFiles(at m3uURL: URL) -> [String] {
-        guard let content = try? String(contentsOf: m3uURL, encoding: .utf8)
-            ?? String(contentsOf: m3uURL, encoding: .isoLatin1) else {
+        guard let content = (try? String(contentsOf: m3uURL, encoding: .utf8))
+            ?? (try? String(contentsOf: m3uURL, encoding: .isoLatin1)) else {
             return []
         }
         return content

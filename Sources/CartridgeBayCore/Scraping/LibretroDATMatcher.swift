@@ -107,10 +107,7 @@ public final class LibretroDATMatcher: @unchecked Sendable {
 
     /// Returns all canonical game titles listed in the system's cached `.dat` catalog.
     public func loadCanonicalGameNames(for libretroSystem: String) async -> [String] {
-        lock.lock()
-        let cached = gameNamesCache[libretroSystem]
-        lock.unlock()
-        if let cached {
+        if let cached = lock.withLock({ gameNamesCache[libretroSystem] }) {
             return cached
         }
 
@@ -118,17 +115,14 @@ public final class LibretroDATMatcher: @unchecked Sendable {
             return []
         }
         let names = Self.parseGameNames(data: datData)
-        lock.lock()
-        gameNamesCache[libretroSystem] = names
-        lock.unlock()
+        lock.withLock {
+            gameNamesCache[libretroSystem] = names
+        }
         return names
     }
 
     private func loadCRCMap(for libretroSystem: String) async -> [String: String]? {
-        lock.lock()
-        let cached = memoryCache[libretroSystem]
-        lock.unlock()
-        if let cached {
+        if let cached = lock.withLock({ memoryCache[libretroSystem] }) {
             return cached
         }
 
@@ -136,9 +130,9 @@ public final class LibretroDATMatcher: @unchecked Sendable {
             return nil
         }
         let parsed = Self.parseClrMameProDAT(data: datData)
-        lock.lock()
-        memoryCache[libretroSystem] = parsed
-        lock.unlock()
+        lock.withLock {
+            memoryCache[libretroSystem] = parsed
+        }
         return parsed
     }
 

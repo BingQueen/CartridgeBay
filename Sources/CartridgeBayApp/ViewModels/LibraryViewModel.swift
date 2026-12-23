@@ -1546,9 +1546,9 @@ final class LibraryViewModel {
         let downloader = RetroArchCoreDownloader()
         retroArchAssetsTask = Task {
             do {
-                try await downloader.downloadAllAssetBundles { [weak self] progressText in
+                try await downloader.downloadAllAssetBundles { progressText in
                     Task { @MainActor in
-                        self?.retroArchAssetsProgressText = progressText
+                        self.retroArchAssetsProgressText = progressText
                     }
                 }
                 EmulatorConfigSyncService().syncRetroArchLanguage()

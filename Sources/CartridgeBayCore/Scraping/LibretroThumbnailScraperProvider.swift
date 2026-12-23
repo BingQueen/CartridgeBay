@@ -200,10 +200,7 @@ public final class LibretroThumbnailScraperProvider: MetadataScraperProvider, @u
     }
 
     private func fetchBoxartIndex(for libretroSystem: String) async throws -> [String] {
-        cacheLock.lock()
-        let cached = directoryIndexCache[libretroSystem]
-        cacheLock.unlock()
-        if let cached {
+        if let cached = cacheLock.withLock({ directoryIndexCache[libretroSystem] }) {
             return cached
         }
 
@@ -221,9 +218,9 @@ public final class LibretroThumbnailScraperProvider: MetadataScraperProvider, @u
         }
 
         let parsed = Self.parseDirectoryListingPNGs(from: data)
-        cacheLock.lock()
-        directoryIndexCache[libretroSystem] = parsed
-        cacheLock.unlock()
+        cacheLock.withLock {
+            directoryIndexCache[libretroSystem] = parsed
+        }
         return parsed
     }
 
